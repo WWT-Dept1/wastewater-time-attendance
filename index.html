@@ -17,13 +17,13 @@
   }catch(e){}
 })();
 </script>
-<meta name="app-version" content="ExternalUI v7.1 STABLE-CORE DEVICE-HARDGATE">
+<meta name="app-version" content="ExternalUI v7.2 GPS-STABILITY DEVICE-HARDGATE">
 <meta charset="UTF-8"/>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<meta name="theme-color" content="#eef0f4"/>
+<meta name="theme-color" content="#f0eeeb"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="format-detection" content="telephone=no"/>
@@ -31,7 +31,7 @@
 <script id="release-cache-refresh-v67">
 (function(){
   'use strict';
-  var VERSION='wwt-ui-v7.3-minimal-fix-20261008';
+  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-20261216';
   try{
     if(localStorage.getItem('wwt_release_version')!==VERSION){
       localStorage.setItem('wwt_release_version',VERSION);
@@ -54,7 +54,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/><script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script>
 <style id="critical-no-flash-v59">
 /* v6.2 STABLE UI • v5.9 HARD GATE: hide the entire application before any legacy CSS can paint.
-   The loading screen is drawn by the <html> element itself, so it exists before <body>. */
+   The loading screen is drawn by the <html> element itself, so it exists before <body class="ink-copper">. */
 html.app-booting{
   background:#eef0f4!important;
   overflow:hidden!important;
@@ -1132,6 +1132,7 @@ body.mode-out .btn-report-scan-fail{border-color:#f2b38b;background:#fff4ed;colo
 <style id="stable-core-v7-runtime">
 body.bal-ui #submitBtn.gps-pending{opacity:.82!important;filter:saturate(.9)!important;}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 </head>
 <body>
 
@@ -1567,6 +1568,7 @@ var GAS_AVAILABLE = (typeof google !== 'undefined' && google && google.script &&
 var WORK_LAT_IN=13.330972,WORK_LNG_IN=101.267806,MAX_DIST_IN=50;
 var WORK_LAT_OUT=13.331012,WORK_LNG_OUT=101.268109,MAX_DIST_OUT=30;
 var ACC_GOOD=25,ACC_WARN=60,ACC_MAX=150,GPS_WARMUP_S=12;
+var GPS_FRESH_MS=45000,GPS_FUTURE_MS=5000,GPS_WAIT_MS=30000;
 var IMG_MAX_W=1280,IMG_MAX_H=1280,IMG_Q=0.72,IMG_MAX_KB=300,IMG_MIN_Q=0.45;
 // ★ กฎเวลาภาพ: ห้ามใช้รูปที่ถ่ายไว้เกิน 5 นาที บังคับใช้กับทุกแพลตฟอร์มอย่างเข้มงวด (ไม่มีข้อยกเว้น)
 var PHOTO_MAX_AGE_MS=5*60*1000;
@@ -1848,31 +1850,10 @@ var currentAlt=null,currentSpeed=null,currentHeading=null,currentGpsTs=null,last
 var imageBase64=null,imageMime=null,imageValid=false,origSizeKB=0,compSizeKB=0;
 // ★ เก็บ "เวลาที่ถ่ายภาพจริง" (epoch ms) ไว้ตรวจซ้ำตอนกดบันทึก และส่งให้ server double-check
 var photoCapturedTs=null,photoCapturedSource=null;
-var watchId=null,warmupTimer=null,warmupStart=null,bestAcc=9999;
-var invalidGpsCount=0, invalidGpsFirstTs=null;
-var STUCK_INVALID_COUNT=6, STUCK_INVALID_MS=15000;
-function resetInvalidGpsTracker_(){invalidGpsCount=0; invalidGpsFirstTs=null; btnRetryGps.classList.remove('show');}
-function handleInvalidGpsSample_(reason){
-  currentLat=null; currentLng=null; currentAcc=null; gpsOk=false;
-  if(invalidGpsFirstTs===null) invalidGpsFirstTs=Date.now();
-  invalidGpsCount++;
-  var stuckByCount = invalidGpsCount>=STUCK_INVALID_COUNT;
-  var stuckByTime  = (Date.now()-invalidGpsFirstTs)>=STUCK_INVALID_MS;
-  if(stuckByCount||stuckByTime){
-    setGpsUI('fail','⚠️ อุปกรณ์ส่งพิกัด GPS ไม่สมบูรณ์ซ้ำๆ','ลองแตะปุ่มด้านล่างเพื่อรีเซ็ต GPS');
-    btnRetryGps.textContent='🔄 รีเซ็ต GPS ใหม่ทั้งหมด';
-    btnRetryGps.classList.add('show');
-    btnRetryGps.onclick=function(){
-      resetInvalidGpsTracker_();
-      startGps();
-      showToast('🔄 กำลังรีเซ็ต GPS ใหม่...','',3000);
-    };
-    auditIfIdentified_('GPS_INVALID_REPEATED','อุปกรณ์ส่งพิกัด/accuracy ไม่สมบูรณ์ซ้ำ '+invalidGpsCount+' ครั้ง ('+reason+')',
-      'elapsedMs='+(Date.now()-invalidGpsFirstTs));
-  }else{
-    setGpsUI('checking','⏳ ได้ข้อมูล GPS ไม่สมบูรณ์ — กำลังค้นหาตำแหน่งใหม่ ('+invalidGpsCount+')','');
-  }
-}
+var watchId=null,warmupTimer=null,warmupStart=null;
+var gpsGeneration=0,gpsDeadline=null,gpsRestartTimer=null,gpsAttempt=0;
+var gpsReasonCode='GPS_SEARCHING',gpsLastStart=0,gpsPermissionBlocked=false;
+var gpsSubmitRetryBusyV70=false;
 var allRecords=[],filteredRecs=[],currentPage=1,historyLoaded=false,activeTab='checkin';
 var NS={names:[],loaded:false,isOpen:false,addOpen:false,confirmIdx:-1,query:'',firstName:'',lastName:''};
 var pinInput='',pinCallback=null,pinAttempts=0;
@@ -1942,8 +1923,10 @@ document.querySelectorAll('.ct-btn').forEach(function(btn){
   btn.addEventListener('click', function(){
     var t=this.dataset.type;
     if(t===currentCheckType)return;
+    if(isLoading||gpsSubmitRetryBusyV70)return;
     currentCheckType=t;
     updateCheckTypeUI();
+    refreshGpsTarget_();
   });
 });
 updateCheckTypeUI();
@@ -2115,6 +2098,7 @@ function buildFailureAuditPayload_(code,message,source,extra){
   if(currentLat!==null && currentLng!==null && isFinite(currentLat) && isFinite(currentLng)){
     try{dist=Math.round(calcDist(currentLat,currentLng,target.lat,target.lng));}catch(e){}
   }
+  var hasFix=freshGpsFix_();
   var conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
   return {
     firstName:staff.firstName,
@@ -2124,15 +2108,15 @@ function buildFailureAuditPayload_(code,message,source,extra){
     errorMessage:String(message||'').substring(0,500),
     source:source||'AUTO',
     clientTime:new Date().toISOString(),
-    // ส่งพิกัดเฉพาะเมื่อ GPS พร้อมจริง เพื่อไม่ส่ง 0,0 / ค่าค้างไปคำนวณเป็นระยะปลอม
-    latitude:(gpsOk && currentLat!==null && isFinite(currentLat))?currentLat:null,
-    longitude:(gpsOk && currentLng!==null && isFinite(currentLng))?currentLng:null,
-    accuracy:(gpsOk && currentAcc!==null && isFinite(currentAcc) && currentAcc>0)?currentAcc:null,
-    distance:(gpsOk && dist!=='')?dist:'',
-    gpsReady:!!gpsOk,
+    // ส่งเฉพาะพิกัดที่สดและสมบูรณ์ แม้ไม่ผ่าน geofence เพื่อแยกสาเหตุได้จริง
+    latitude:hasFix?currentLat:null,
+    longitude:hasFix?currentLng:null,
+    accuracy:hasFix?currentAcc:null,
+    distance:(hasFix && dist!=='')?dist:'',
+    gpsReady:gpsCanSave_(),
     mockDetected:!!isMockDetected,
-    gpsUnavailableReason:!gpsOk ? (gpsMsg.textContent || 'GPS ยังไม่พร้อม') : '',
-    gpsTimestamp:currentGpsTs||'',
+    gpsUnavailableReason:!gpsCanSave_() ? gpsReasonCode+' | '+gpsMsg.textContent : '',
+    gpsTimestamp:hasFix?currentGpsTs:'',
     deviceId:currentDeviceId||'',
     uaHash:currentUaHash||'',
     bfHash:currentBfHash||'',
@@ -2145,11 +2129,11 @@ function buildFailureAuditPayload_(code,message,source,extra){
     visibility:document.visibilityState||'',
     screenSize:(window.screen?String(window.screen.width)+'x'+String(window.screen.height):''),
     pagePath:(location.pathname||'').substring(0,200),
-    extra:extra?String(extra).substring(0,500):''
+    extra:([gpsReasonCode,gpsMsg.textContent,gpsDist.textContent,extra||''].join(' | ')).substring(0,500)
   };
 }
 
-function auditFailure_(code,message,source,extra,onDone){
+function auditFailure_(code,message,source,extra,onDone,submittedGps){
   var manual=(source==='MANUAL');
   var key=String(code||'UNKNOWN')+'|'+(currentDeviceId||'no-device');
   var now=Date.now();
@@ -2159,6 +2143,18 @@ function auditFailure_(code,message,source,extra,onDone){
   }
   failureAuditLast_[key]=now;
   var payload=buildFailureAuditPayload_(code,message,source,extra);
+  if(submittedGps){
+    payload.checkType=submittedGps.checkType;
+    payload.firstName=submittedGps.firstName;
+    payload.lastName=submittedGps.lastName;
+    payload.latitude=submittedGps.latitude;
+    payload.longitude=submittedGps.longitude;
+    payload.accuracy=submittedGps.accuracy;
+    payload.distance=submittedGps.distance;
+    payload.gpsTimestamp=submittedGps.gpsTimestamp;
+    payload.mockDetected=submittedGps.mockDetectedClient===true;
+    payload.extra=('พิกัด ณ เวลาส่งบันทึก | '+String(extra||'')+' | GPS ts='+String(submittedGps.gpsTimestamp||'')).substring(0,500);
+  }
   callServer('logScanFailure',payload,function(res){if(onDone)onDone(res||{});},function(err){if(onDone)onDone({success:false,message:String(err||'ติดต่อ Server ไม่ได้')});});
 }
 
@@ -2250,6 +2246,7 @@ function setTopTab_(name){
   $('checkTypeToggle').style.display=(name==='checkin')?'flex':'none';
   if(name==='checkin'){
     updateCheckTypeUI();
+    refreshGpsTarget_();
   }else{
     document.body.classList.remove('mode-out');$('mainCard').classList.remove('mode-out');
     if(name==='history'){
@@ -2271,113 +2268,177 @@ $('tabGpsLookup').addEventListener('click',function(){
 
 // ── GPS ───────────────────────────────────────────────────────
 function updateAccBar(accM){if(accM<=ACC_GOOD){gpsAccBar.classList.remove('show');return;}gpsAccBar.classList.add('show');var pct=Math.max(0,Math.min(100,Math.round((1-(accM-ACC_GOOD)/(ACC_MAX-ACC_GOOD))*100)));accFill.style.width=pct+'%';accFill.style.background=pct>60?'#1abc9c':pct>30?'#f39c12':'#e74c3c';var elapsed=warmupStart?Math.round((Date.now()-warmupStart)/1000):0;accLabel.textContent='±'+Math.round(accM)+'m ('+elapsed+'s)';}
-function detectMock(pos){var reasons=[],risk=0,c=pos.coords;if(c.accuracy===0){return{riskScore:0,reasons:['accuracy=0 (GPS ยังไม่พร้อม)'],isMock:false,gpsInvalid:true};}else if(c.accuracy<1){reasons.push('accuracy<1m');risk+=45;}var ls=String(c.latitude),gs=String(c.longitude),ld=ls.includes('.')?ls.split('.')[1].length:0,gd=gs.includes('.')?gs.split('.')[1].length:0;if(ld<=2||gd<=2){reasons.push('ทศนิยมน้อยผิดปกติ');risk+=30;}if(c.speed!==null&&c.speed!==undefined&&(c.speed<0||c.speed>83)){reasons.push('speed ผิดปกติ');risk+=25;}if(pos.timestamp&&Math.abs(Date.now()-pos.timestamp)/1000>120){reasons.push('timestamp เก่า');risk+=30;}return{riskScore:risk,reasons:reasons,isMock:risk>=60};}
-function showMockWarn(reasons){mockWarning.classList.add('show');mockReasons.innerHTML=reasons.map(function(r){return '• '+r;}).join('<br>');}
-function hideMockWarn(){mockWarning.classList.remove('show');mockReasons.innerHTML='';}
-function setGpsUI(state,msg,detail){gpsBar.className='gps-bar '+state;gpsMsg.textContent=msg;gpsDist.textContent=detail||'';gpsOk=(state==='ok');updateBtn();}
-function gpsCoordsInline_(){if(currentLat===null||currentLng===null||!isFinite(currentLat)||!isFinite(currentLng))return '';return ' | Lat '+Number(currentLat).toFixed(6)+' | Lng '+Number(currentLng).toFixed(6);}
-function onGpsSuccess(pos){
-  lastPosition=pos;
-  currentGpsTs=pos.timestamp;
-  var c=pos&&pos.coords?pos.coords:null;
-  if(!c || !isFinite(Number(c.latitude)) || !isFinite(Number(c.longitude)) ||
-     Number(c.latitude)===0 || Number(c.longitude)===0 ||
-     !isFinite(Number(c.accuracy)) || Number(c.accuracy)<=0){
-    handleInvalidGpsSample_('missing/zero coords or accuracy');
-    return;
-  }
-  currentLat=Number(c.latitude);
-  currentLng=Number(c.longitude);
-  currentAcc=Math.round(Number(c.accuracy)*10)/10;
-  currentAlt=c.altitude; currentSpeed=c.speed; currentHeading=c.heading;
-  if(currentAcc<bestAcc)bestAcc=currentAcc;
-  invalidGpsCount=0; invalidGpsFirstTs=null;
-  var mk=detectMock(pos);
-  if(mk.gpsInvalid){
-    handleInvalidGpsSample_('accuracy=0 from detectMock');
-    return;
-  }
-  if(mk.isMock){
-    isMockDetected=true; showMockWarn(mk.reasons);
-    setGpsUI('mock','🚨 ตรวจพบ Mock Location','±'+Math.round(currentAcc)+'m'+gpsCoordsInline_());
-    gpsAccBar.classList.remove('show'); btnRetryGps.classList.remove('show'); return;
-  }
-  isMockDetected=false; hideMockWarn();
-  var target=getWorkTarget();
-  var dist=Math.round(calcDist(currentLat,currentLng,target.lat,target.lng));
-  if(currentAcc>ACC_MAX){
-    updateAccBar(currentAcc);
-    setGpsUI('warming','⏳ รอสัญญาณ GPS ที่แม่นขึ้น — ยังไม่อนุญาตบันทึก','ห่าง '+dist+'ม.'+gpsCoordsInline_());
-    btnRetryGps.classList.remove('show'); return;
-  }
-  if(currentAcc>ACC_WARN)updateAccBar(currentAcc); else gpsAccBar.classList.remove('show');
-  btnRetryGps.classList.remove('show');
-  if(dist<=target.maxDist){
-    var note=currentAcc>ACC_WARN?' (±'+Math.round(currentAcc)+'m)':' | ±'+currentAcc+'m';
-    setGpsUI('ok','✅ อยู่ในพื้นที่ — บันทึกได้','ห่าง '+dist+'ม.'+note+gpsCoordsInline_());
-  }else{
-    setGpsUI('fail',currentAcc>ACC_WARN?'⚠️ GPS ยังไม่แม่น':'❌ อยู่นอกพื้นที่','ห่าง '+dist+'ม. (เกิน '+target.maxDist+'ม.) | ±'+Math.round(currentAcc)+'m'+gpsCoordsInline_());
-  }
+function detectMock(pos){
+  var c=pos.coords,reasons=[],risk=0,spd=c.speed;
+  if(c.accuracy<3){reasons.push('ความแม่นยำต่ำกว่า 3 ม.');}
+  var ld=(String(c.latitude).split('.')[1]||'').length,gd=(String(c.longitude).split('.')[1]||'').length;
+  if(ld<=3||gd<=3){risk+=20;reasons.push('จำนวนทศนิยมของพิกัดน้อย');}
+  var abnormalSpeed=spd!==null&&spd!==undefined&&spd!==''&&isFinite(Number(spd))&&(Number(spd)<0||Number(spd)>83);
+  if(abnormalSpeed){risk+=25;reasons.push('ความเร็วผิดปกติ');}
+  if(c.accuracy<3&&risk>0)risk+=35;
+  // ไม่ใช้เวลาเก่า/metadata ที่ไม่ได้ส่ง/ความแม่นยำสูงเพียงอย่างเดียวฟันธง Mock
+  var explicitMock=c.mocked===true||pos.mocked===true;
+  if(explicitMock){risk+=60;reasons.push('อุปกรณ์รายงานตำแหน่งจำลอง');}
+  return {riskScore:risk,reasons:reasons,isMock:explicitMock||(abnormalSpeed&&risk>=50)};
 }
-function onGpsError(err){gpsAccBar.classList.remove('show');if(err.code===1){setGpsUI('fail','🚫 เบราว์เซอร์บล็อกสิทธิ์ตำแหน่ง','');btnRetryGps.textContent='📖 ดูวิธีแก้ (ไม่อนุญาต GPS)';btnRetryGps.classList.add('show');btnRetryGps.onclick=showGpsPermissionHelp;return;}var msgs={2:'ไม่พบสัญญาณ GPS',3:'GPS หมดเวลา — สัญญาณอ่อน'};setGpsUI('fail','⚠️ '+(msgs[err.code]||'GPS error'),'');btnRetryGps.textContent='🔄 ลองรับสัญญาณ GPS ใหม่';btnRetryGps.classList.add('show');btnRetryGps.onclick=function(){btnRetryGps.classList.remove('show');startGps();showToast('🔄 กำลังรับสัญญาณ GPS ใหม่...','',3000);};}
+function showMockWarn(reasons){mockWarning.classList.add('show');mockReasons.innerHTML=reasons.map(function(r){return '• '+escHtml(r);}).join('<br>');}
+function hideMockWarn(){mockWarning.classList.remove('show');mockReasons.innerHTML='';}
+function setGpsUI(state,msg,detail,code){
+  gpsReasonCode=code||(state==='ok'?'GPS_READY':state==='mock'?'MOCK_LOCATION':state==='fail'?'GPS_UNAVAILABLE':'GPS_SEARCHING');
+  var signal=state==='ok'?'signal-good':(state==='warming'||state==='checking')?'signal-weak':'signal-none';
+  gpsBar.className='gps-bar '+state+' '+signal;
+  gpsMsg.textContent=msg;gpsDist.textContent=detail||'';
+  gpsOk=(state==='ok');
+  gpsBar.setAttribute('aria-live','polite');
+  updateBtn();
+}
+function gpsCoordsInline_(){if(currentLat===null||currentLng===null)return '';return ' | '+Number(currentLat).toFixed(6)+', '+Number(currentLng).toFixed(6);}
+function clearGpsFix_(){
+  currentLat=currentLng=currentAcc=currentAlt=currentSpeed=currentHeading=currentGpsTs=null;
+  lastPosition=null;gpsOk=false;gpsAccBar.classList.remove('show');
+}
+function validGpsSample_(pos){
+  if(!pos||!pos.coords)return false;
+  var c=pos.coords,t=Number(pos.timestamp),age=Date.now()-t;
+  return typeof c.latitude==='number'&&typeof c.longitude==='number'&&typeof c.accuracy==='number'&&
+    isFinite(c.latitude)&&isFinite(c.longitude)&&isFinite(c.accuracy)&&
+    c.latitude>=-90&&c.latitude<=90&&c.longitude>=-180&&c.longitude<=180&&
+    !(c.latitude===0&&c.longitude===0)&&c.accuracy>0&&isFinite(t)&&t>0&&age>=-GPS_FUTURE_MS&&age<=GPS_FRESH_MS;
+}
+function freshGpsFix_(){return validGpsSample_(lastPosition)&&currentLat!==null&&currentLng!==null&&currentAcc!==null;}
+function gpsDistNow_(){var t=getWorkTarget();return freshGpsFix_()?calcDist(currentLat,currentLng,t.lat,t.lng):NaN;}
+function gpsCanSave_(){
+  var d=gpsDistNow_();
+  return gpsOk&&!isMockDetected&&!gpsPermissionBlocked&&freshGpsFix_()&&currentAcc<=ACC_MAX&&isFinite(d)&&d<=getWorkTarget().maxDist;
+}
+function gpsRetryButton_(show,permission){
+  btnRetryGps.classList.toggle('show',!!show);
+  btnRetryGps.textContent=permission?'เปิดวิธีอนุญาต GPS':'ลองรับ GPS ใหม่';
+  btnRetryGps.onclick=permission?showGpsPermissionHelp:function(){startGps();};
+}
+function evaluateGpsFix_(){
+  if(!freshGpsFix_()){clearGpsFix_();setGpsUI('checking','กำลังรับ GPS','รอพิกัดปัจจุบัน','GPS_SEARCHING');return;}
+  var mk=detectMock(lastPosition),target=getWorkTarget(),dist=gpsDistNow_();
+  var detail='ห่าง '+dist.toFixed(1)+' / '+target.maxDist+' ม. · ±'+Math.round(currentAcc)+' ม.';
+  isMockDetected=mk.isMock;
+  if(mk.isMock){
+    showMockWarn(mk.reasons);setGpsUI('mock','ตรวจพบตำแหน่งผิดปกติ',detail+gpsCoordsInline_(),'MOCK_LOCATION');
+    gpsRetryButton_(true,false);auditIfIdentified_('MOCK_LOCATION_CLIENT','ตรวจพบสัญญาณตำแหน่งผิดปกติ',mk.reasons.join('|'));return;
+  }
+  hideMockWarn();
+  if(currentAcc>ACC_GOOD)updateAccBar(currentAcc);else gpsAccBar.classList.remove('show');
+  if(currentAcc>ACC_MAX){
+    setGpsUI('warming','GPS ยังไม่แม่นยำ',detail,'GPS_WEAK_ACCURACY');gpsRetryButton_(true,false);return;
+  }
+  if(dist<=target.maxDist){
+    setGpsUI('ok','GPS พร้อม',detail,'GPS_READY');gpsRetryButton_(false,false);return;
+  }
+  // ความคลาดเคลื่อนที่ครอบคลุมขอบเขตไม่ใช่หลักฐานว่าออกนอกพื้นที่จริง
+  if(dist-currentAcc<=target.maxDist){
+    setGpsUI('warming','กำลังปรับความแม่นยำ GPS',detail+gpsCoordsInline_(),'GPS_UNCERTAIN');
+    gpsRetryButton_(true,false);return;
+  }
+  setGpsUI('fail','อยู่นอกพื้นที่',detail+gpsCoordsInline_(),'OUTSIDE_ALLOWED_AREA');
+  gpsRetryButton_(true,false);
+}
+function onGpsSuccess(pos){
+  if(document.hidden||gpsPermissionBlocked)return;
+  if(!validGpsSample_(pos)){
+    if(!freshGpsFix_()){clearGpsFix_();setGpsUI('warming','กำลังรับพิกัดใหม่','ข้อมูล GPS ยังไม่สมบูรณ์','GPS_INVALID');gpsRetryButton_(true,false);}
+    return;
+  }
+  // callback จากคนละ request อาจย้อนลำดับ — ไม่เอาพิกัดเก่าทับพิกัดล่าสุด
+  if(lastPosition&&Number(pos.timestamp)<Number(lastPosition.timestamp))return;
+  var c=pos.coords;
+  lastPosition=pos;currentGpsTs=Number(pos.timestamp);
+  currentLat=c.latitude;currentLng=c.longitude;currentAcc=c.accuracy;
+  currentAlt=c.altitude==null?null:c.altitude;currentSpeed=c.speed==null?null:c.speed;currentHeading=c.heading==null?null:c.heading;
+  clearTimeout(gpsRestartTimer);gpsRestartTimer=null;gpsAttempt=0;
+  evaluateGpsFix_();
+}
+function onGpsError(err){
+  var code=err&&Number(err.code);
+  clearGpsFix_();isMockDetected=false;hideMockWarn();
+  if(code===1){
+    gpsPermissionBlocked=true;stopGpsWatch_();
+    setGpsUI('fail','ยังไม่ได้อนุญาต GPS','เปิดสิทธิ์ตำแหน่งของเบราว์เซอร์','GPS_PERMISSION_DENIED');
+    gpsRetryButton_(true,true);auditIfIdentified_('GPS_PERMISSION_DENIED','เบราว์เซอร์ไม่อนุญาตให้ใช้ตำแหน่ง');return;
+  }
+  var key=code===3?'GPS_TIMEOUT':'GPS_POSITION_UNAVAILABLE';
+  if(gpsAttempt<2){
+    setGpsUI('warming','กำลังรับ GPS ใหม่',code===3?'หมดเวลารับตำแหน่ง · กำลังลองใหม่':'ไม่พบพิกัด · กำลังลองใหม่',key);
+    gpsRetryButton_(true,false);
+    if(!gpsRestartTimer)gpsRestartTimer=setTimeout(function(){gpsRestartTimer=null;if(!document.hidden&&!gpsPermissionBlocked&&!gpsCanSave_())startGps(true);},2500);
+  }else{
+    setGpsUI('fail','ยังรับ GPS ไม่ได้',code===3?'รับพิกัดหมดเวลา':'ไม่พบตำแหน่ง กรุณาลองใหม่',key);
+    gpsRetryButton_(true,false);
+  }
+  auditIfIdentified_(key, gpsMsg.textContent,gpsDist.textContent);
+}
 function isRunningInLineApp(){return /\bLine\//i.test(navigator.userAgent);}
 function buildChromeIntentUrl(){try{var u=new URL(window.location.href);return 'intent://'+u.host+u.pathname+u.search+'#Intent;scheme=https;package=com.android.chrome;end';}catch(e){return window.location.href;}}
-function showGpsPermissionHelp(){var box=document.createElement('div');box.id='gpsHelpOverlay';box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(10,37,64,.85);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';var lineBtnHtml=isRunningInLineApp()?'<a href="'+buildChromeIntentUrl()+'" style="display:block;text-align:center;text-decoration:none;width:100%;padding:15px;border:none;border-radius:14px;background:linear-gradient(135deg,#34a853,#0f9d58);color:#fff;font-family:Prompt,sans-serif;font-weight:700;font-size:15px;margin-bottom:14px;">🌐 เปิดหน้านี้ใน Chrome ทันที (แนะนำสำหรับ LINE)</a><div style="font-size:12.5px;color:#9aa5b1;text-align:center;margin:-6px 0 14px;">ตรวจพบว่าเปิดผ่านแอป LINE — สิทธิ์ตำแหน่งใน LINE อาจถูกบล็อกแยกจาก Chrome กดปุ่มนี้เพื่อเปิดใน Chrome โดยตรง</div>':'';box.innerHTML='<div style="background:#fff;border-radius:22px;max-width:400px;width:100%;padding:22px;font-family:Prompt,sans-serif;max-height:85vh;overflow-y:auto;"><div style="font-size:18px;font-weight:700;color:#0a2540;margin-bottom:6px;">🚫 เบราว์เซอร์บล็อกสิทธิ์ตำแหน่ง</div><div style="font-size:13px;color:#7f8c9a;margin-bottom:16px;">แม้เปิด GPS ในเครื่องแล้ว แต่เว็บนี้ถูกปฏิเสธสิทธิ์ไว้ ต้องอนุญาตใหม่ด้วยตนเอง</div>'+lineBtnHtml+'<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:14px;margin-bottom:12px;"><div style="font-weight:700;color:#0369a1;font-size:14px;margin-bottom:8px;">วิธีที่ 1 — ผ่าน Chrome (ง่ายสุด)</div><div style="font-size:13.5px;color:#334155;line-height:1.8;">1. กดไอคอน 🔒 หรือ ⓘ ข้าง URL ด้านบนสุดของหน้านี้<br>2. แตะ "สิทธิ์" หรือ "Permissions"<br>3. เปลี่ยน "ตำแหน่ง" (Location) เป็น <b>อนุญาต</b><br>4. กลับมาที่แท็บนี้ — ระบบจะตรวจ GPS ใหม่ให้อัตโนมัติ</div></div><div style="background:#fffaf3;border:1px solid #fed7aa;border-radius:14px;padding:14px;margin-bottom:16px;"><div style="font-weight:700;color:#c2410c;font-size:14px;margin-bottom:8px;">วิธีที่ 2 — ผ่านตั้งค่า Android</div><div style="font-size:13.5px;color:#334155;line-height:1.8;">1. ตั้งค่า → แอป → Chrome → สิทธิ์ → ตำแหน่ง<br>2. เลือก <b>"อนุญาตเฉพาะขณะใช้งานแอป"</b><br>3. ถ้ามีตัวเลือก "ลบสิทธิ์หากไม่ได้ใช้แอป" ให้<b>ปิด</b>ตัวนี้ไว้<br>&nbsp;&nbsp;&nbsp;(มือถือบางรุ่นจะถอนสิทธิ์คืนเองถ้าไม่ได้เปิดแอปนานๆ)</div></div><button id="gpsHelpCloseBtn" style="width:100%;padding:14px;border:none;border-radius:14px;background:linear-gradient(135deg,#00b4d8,#0077b6);color:#fff;font-family:Prompt,sans-serif;font-weight:700;font-size:15px;">เข้าใจแล้ว ปิดหน้าต่างนี้</button></div>';document.body.appendChild(box);document.getElementById('gpsHelpCloseBtn').onclick=function(){box.remove();};box.addEventListener('click',function(e){if(e.target===box)box.remove();});}
-function startGps(){if(!navigator.geolocation){setGpsUI('fail','⚠️ อุปกรณ์ไม่รองรับ GPS','');return;}if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}clearTimeout(warmupTimer);bestAcc=9999;warmupStart=Date.now();gpsOk=false;isMockDetected=false;hideMockWarn();resetInvalidGpsTracker_();setGpsUI('checking','กำลังรับสัญญาณ GPS...','');function onGpsSuccess(pos){
-  lastPosition=pos;
-  currentGpsTs=pos.timestamp;
-  var c=pos&&pos.coords?pos.coords:null;
-  if(!c || !isFinite(Number(c.latitude)) || !isFinite(Number(c.longitude)) ||
-     Number(c.latitude)===0 || Number(c.longitude)===0 ||
-     !isFinite(Number(c.accuracy)) || Number(c.accuracy)<=0){
-    handleInvalidGpsSample_('missing/zero coords or accuracy');
-    return;
+function showGpsPermissionHelp(){if($('gpsHelpOverlay'))return;var box=document.createElement('div');box.id='gpsHelpOverlay';box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(10,37,64,.85);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';var lineBtnHtml=(isRunningInLineApp()&&isAndroid)?'<a href="'+buildChromeIntentUrl()+'" style="display:block;text-align:center;text-decoration:none;width:100%;padding:15px;border:none;border-radius:14px;background:linear-gradient(135deg,#34a853,#0f9d58);color:#fff;font-family:Prompt,sans-serif;font-weight:700;font-size:15px;margin-bottom:14px;">🌐 เปิดหน้านี้ใน Chrome ทันที (แนะนำสำหรับ LINE)</a><div style="font-size:12.5px;color:#9aa5b1;text-align:center;margin:-6px 0 14px;">ตรวจพบว่าเปิดผ่านแอป LINE — สิทธิ์ตำแหน่งใน LINE อาจถูกบล็อกแยกจาก Chrome กดปุ่มนี้เพื่อเปิดใน Chrome โดยตรง</div>':'';box.innerHTML='<div style="background:#fff;border-radius:22px;max-width:400px;width:100%;padding:22px;font-family:Prompt,sans-serif;max-height:85vh;overflow-y:auto;"><div style="font-size:18px;font-weight:700;color:#0a2540;margin-bottom:6px;">🚫 เบราว์เซอร์บล็อกสิทธิ์ตำแหน่ง</div><div style="font-size:13px;color:#7f8c9a;margin-bottom:16px;">แม้เปิด GPS ในเครื่องแล้ว แต่เว็บนี้ถูกปฏิเสธสิทธิ์ไว้ ต้องอนุญาตใหม่ด้วยตนเอง</div>'+lineBtnHtml+(isIOS?'<div style="background:#f0f9ff;border-radius:14px;padding:12px;margin-bottom:12px;font-size:13px;line-height:1.7;"><b>iPhone / iPad</b><br>ตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่งที่ตั้ง → Safari Websites หรือ LINE → อนุญาตขณะใช้แอป และเปิดตำแหน่งที่ตั้งจริง (Precise Location) หากใช้ LINE ให้ลองเปิดลิงก์ใน Safari</div>':'')+'<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:14px;margin-bottom:12px;"><div style="font-weight:700;color:#0369a1;font-size:14px;margin-bottom:8px;">วิธีที่ 1 — ผ่าน Chrome (ง่ายสุด)</div><div style="font-size:13.5px;color:#334155;line-height:1.8;">1. กดไอคอน 🔒 หรือ ⓘ ข้าง URL ด้านบนสุดของหน้านี้<br>2. แตะ "สิทธิ์" หรือ "Permissions"<br>3. เปลี่ยน "ตำแหน่ง" (Location) เป็น <b>อนุญาต</b><br>4. กลับมาที่แท็บนี้ — ระบบจะตรวจ GPS ใหม่ให้อัตโนมัติ</div></div><div style="background:#fffaf3;border:1px solid #fed7aa;border-radius:14px;padding:14px;margin-bottom:16px;"><div style="font-weight:700;color:#c2410c;font-size:14px;margin-bottom:8px;">วิธีที่ 2 — ผ่านตั้งค่า Android</div><div style="font-size:13.5px;color:#334155;line-height:1.8;">1. ตั้งค่า → แอป → Chrome → สิทธิ์ → ตำแหน่ง<br>2. เลือก <b>"อนุญาตเฉพาะขณะใช้งานแอป"</b><br>3. ถ้ามีตัวเลือก "ลบสิทธิ์หากไม่ได้ใช้แอป" ให้<b>ปิด</b>ตัวนี้ไว้<br>&nbsp;&nbsp;&nbsp;(มือถือบางรุ่นจะถอนสิทธิ์คืนเองถ้าไม่ได้เปิดแอปนานๆ)</div></div><button id="gpsHelpCloseBtn" style="width:100%;padding:14px;border:none;border-radius:14px;background:linear-gradient(135deg,#00b4d8,#0077b6);color:#fff;font-family:Prompt,sans-serif;font-weight:700;font-size:15px;">เข้าใจแล้ว ปิดหน้าต่างนี้</button></div>';document.body.appendChild(box);document.getElementById('gpsHelpCloseBtn').onclick=function(){box.remove();};box.addEventListener('click',function(e){if(e.target===box)box.remove();});}
+function stopGpsWatch_(){
+  gpsGeneration++;
+  if(watchId!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(watchId);}catch(e){}}
+  watchId=null;
+  clearTimeout(warmupTimer);clearTimeout(gpsDeadline);clearTimeout(gpsRestartTimer);
+  warmupTimer=gpsDeadline=gpsRestartTimer=null;
+}
+function startGps(automatic){
+  stopGpsWatch_();clearGpsFix_();isMockDetected=false;hideMockWarn();
+  gpsPermissionBlocked=false;gpsAttempt=automatic===true?gpsAttempt+1:0;
+  gpsLastStart=warmupStart=Date.now();
+  if(document.hidden)return;
+  if(window.isSecureContext===false||!navigator.geolocation){
+    setGpsUI('fail','GPS ใช้งานไม่ได้','เปิดเว็บไซต์ด้วย HTTPS และเบราว์เซอร์ที่รองรับ','GPS_UNSUPPORTED');
+    gpsRetryButton_(true,false);return;
   }
-  currentLat=Number(c.latitude);
-  currentLng=Number(c.longitude);
-  currentAcc=Math.round(Number(c.accuracy)*10)/10;
-  currentAlt=c.altitude; currentSpeed=c.speed; currentHeading=c.heading;
-  if(currentAcc<bestAcc)bestAcc=currentAcc;
-  invalidGpsCount=0; invalidGpsFirstTs=null;
-  var mk=detectMock(pos);
-  if(mk.gpsInvalid){
-    handleInvalidGpsSample_('accuracy=0 from detectMock');
-    return;
-  }
-  if(mk.isMock){
-    isMockDetected=true; showMockWarn(mk.reasons);
-    setGpsUI('mock','🚨 ตรวจพบ Mock Location','±'+Math.round(currentAcc)+'m'+gpsCoordsInline_());
-    gpsAccBar.classList.remove('show'); btnRetryGps.classList.remove('show'); return;
-  }
-  isMockDetected=false; hideMockWarn();
-  var target=getWorkTarget();
-  var dist=Math.round(calcDist(currentLat,currentLng,target.lat,target.lng));
-  if(currentAcc>ACC_MAX){
-    updateAccBar(currentAcc);
-    setGpsUI('warming','⏳ รอสัญญาณ GPS ที่แม่นขึ้น — ยังไม่อนุญาตบันทึก','ห่าง '+dist+'ม.'+gpsCoordsInline_());
-    btnRetryGps.classList.remove('show'); return;
-  }
-  if(currentAcc>ACC_WARN)updateAccBar(currentAcc); else gpsAccBar.classList.remove('show');
-  btnRetryGps.classList.remove('show');
-  if(dist<=target.maxDist){
-    var note=currentAcc>ACC_WARN?' (±'+Math.round(currentAcc)+'m)':' | ±'+currentAcc+'m';
-    setGpsUI('ok','✅ อยู่ในพื้นที่ — บันทึกได้','ห่าง '+dist+'ม.'+note+gpsCoordsInline_());
-  }else{
-    setGpsUI('fail',currentAcc>ACC_WARN?'⚠️ GPS ยังไม่แม่น':'❌ อยู่นอกพื้นที่','ห่าง '+dist+'ม. (เกิน '+target.maxDist+'ม.) | ±'+Math.round(currentAcc)+'m'+gpsCoordsInline_());
-  }
-}watchId=navigator.geolocation.watchPosition(onGpsSuccess,onGpsError,{enableHighAccuracy:true,maximumAge:0,timeout:20000});}
+  setGpsUI('checking','กำลังรับ GPS','รอพิกัดปัจจุบัน','GPS_SEARCHING');gpsRetryButton_(false,false);
+  var generation=gpsGeneration;
+  function active(){return generation===gpsGeneration&&!document.hidden&&!gpsPermissionBlocked;}
+  try{
+    watchId=navigator.geolocation.watchPosition(function(pos){if(active())onGpsSuccess(pos);},function(err){if(active())onGpsError(err);},{enableHighAccuracy:true,maximumAge:0,timeout:18000});
+    // เปิดช่องทางรับตำแหน่งแบบทั่วไปเฉพาะเมื่อ high accuracy ยังไม่พร้อม
+    // ทุก sample ผ่านเกณฑ์ความสด ความแม่นยำ และ geofence เดียวกัน
+    warmupTimer=setTimeout(function(){
+      if(!active()||gpsCanSave_()||isMockDetected)return;
+      try{navigator.geolocation.getCurrentPosition(function(pos){if(active()&&!gpsCanSave_())onGpsSuccess(pos);},function(err){if(active()&&err&&err.code===1)onGpsError(err);},{enableHighAccuracy:false,maximumAge:0,timeout:12000});}catch(e){}
+    },GPS_WARMUP_S*1000);
+    gpsDeadline=setTimeout(function(){
+      if(!active()||gpsCanSave_()||isMockDetected)return;
+      if(freshGpsFix_()){evaluateGpsFix_();gpsRetryButton_(true,false);}
+      else if(gpsAttempt<2){startGps(true);}
+      else{setGpsUI('fail','ยังรับ GPS ไม่ได้','หมดเวลารับพิกัด · ลองรับใหม่ได้','GPS_TIMEOUT');gpsRetryButton_(true,false);}
+    },GPS_WAIT_MS);
+  }catch(e){onGpsError({code:2});}
+}
+function refreshGpsTarget_(){
+  if(document.hidden)return;
+  if(freshGpsFix_()&&!gpsPermissionBlocked)evaluateGpsFix_();
+  else if(!gpsPermissionBlocked)startGps();
+}
+function resumeGps_(){
+  if(document.hidden)return;
+  if(Date.now()-gpsLastStart<800&&watchId!==null)return;
+  startGps();
+}
 startGps();
-
-// ★ FIX: เมื่อผู้ใช้ไปเปิดสิทธิ์ตำแหน่งกลับ (จาก denied -> granted) ให้ระบบตรวจ GPS ใหม่เองทันที
-// ไม่งั้นแม้เปิดสิทธิ์แล้วหน้าจอจะค้างข้อความ "บล็อกสิทธิ์" เดิมจนกว่าจะรีเฟรชหน้าเอง
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){stopGpsWatch_();clearGpsFix_();setGpsUI('checking','กำลังรับ GPS','จะตรวจใหม่เมื่อกลับหน้าเว็บ','GPS_SEARCHING');}
+  else setTimeout(resumeGps_,100);
+});
+window.addEventListener('pageshow',function(e){if(e.persisted)setTimeout(resumeGps_,100);});
+window.addEventListener('focus',function(){if(!document.hidden&&(gpsPermissionBlocked||!freshGpsFix_()))setTimeout(resumeGps_,100);});
+setInterval(function(){
+  if(document.hidden||gpsPermissionBlocked||watchId===null)return;
+  if(lastPosition&&!freshGpsFix_())startGps();
+},5000);
 if(navigator.permissions&&navigator.permissions.query){
   navigator.permissions.query({name:'geolocation'}).then(function(status){
     status.onchange=function(){
-      if(status.state==='granted'){
-        var ov=document.getElementById('gpsHelpOverlay');
-        if(ov)ov.remove();
-        startGps();
-      }
+      if(status.state==='granted'){var ov=$('gpsHelpOverlay');if(ov)ov.remove();startGps();}
+      else if(status.state==='denied')onGpsError({code:1});
     };
   }).catch(function(){});
 }
@@ -2690,7 +2751,18 @@ selfieCancelBtn.addEventListener('click', function(){
 });
 
 selfieConfirmBtn.addEventListener('click', function(){
-  if(!selfieBase64||!pendingPayload) return;
+  if(!selfieBase64||!pendingPayload||gpsSubmitRetryBusyV70||isLoading) return;
+  var selfiePending=pendingPayload;
+  if(!copyGpsIntoPayload_(selfiePending)){
+    gpsSubmitRetryBusyV70=true;selfieConfirmBtn.disabled=true;
+    showToast('กำลังตรวจ GPS ปัจจุบันก่อนยืนยันตัวตน','',3500);
+    acquireGpsForSubmitV70_().then(function(ok){
+      gpsSubmitRetryBusyV70=false;selfieConfirmBtn.disabled=false;
+      if(ok&&pendingPayload===selfiePending&&copyGpsIntoPayload_(selfiePending))selfieConfirmBtn.click();
+      else showToast('ยังยืนยันตำแหน่งไม่ได้ — '+gpsMsg.textContent,'error',6000);
+    }).catch(function(){gpsSubmitRetryBusyV70=false;selfieConfirmBtn.disabled=false;showToast('ตรวจ GPS ไม่สำเร็จ กรุณาลองใหม่','error',5000);});
+    return;
+  }
   pendingPayload.selfieBase64=selfieBase64;
   pendingPayload.selfieMime=selfieMime;
   selfieModal.classList.remove('active');
@@ -2736,7 +2808,7 @@ function handleSaveRecordResult(res, payload){
     resetImage();
     historyLoaded=false; allRecords=[];
   } else {
-    auditFailure_((res&&res.alertType)||'SERVER_REJECTED',(res&&res.message)||'บันทึกไม่สำเร็จ','AUTO',res?JSON.stringify({warning:!!res.warning,requireSelfie:!!res.requireSelfie}):'no response');
+    auditFailure_((res&&res.alertType)||'SERVER_REJECTED',(res&&res.message)||'บันทึกไม่สำเร็จ','AUTO',res?JSON.stringify({warning:!!res.warning,requireSelfie:!!res.requireSelfie}):'no response',null,payload);
     showToast((res&&res.message)||'บันทึกไม่สำเร็จ','error',7000);
   }
 }
@@ -2748,50 +2820,41 @@ function showSuccess(data){var ov=$('successOverlay'),grid=$('successInfoGrid'),
 
 // ── Submit ────────────────────────────────────────────────────
 // v7.0: GPS retry อยู่ใน flow หลัก ไม่ clone ปุ่ม/ไม่ override handler ทีหลัง
-var gpsSubmitRetryBusyV70=false;
-function requestFreshGpsV70_(timeoutMs){
+function acquireGpsForSubmitV70_(){
+  if(gpsCanSave_())return Promise.resolve(true);
+  if(gpsPermissionBlocked){showGpsPermissionHelp();return Promise.resolve(false);}
+  // Reuse the active watcher; refresh explicitly only if absent/old or already failed.
+  if(watchId===null||Date.now()-gpsLastStart>GPS_WAIT_MS||gpsReasonCode==='GPS_TIMEOUT'||gpsReasonCode==='GPS_POSITION_UNAVAILABLE')startGps();
+  var wanted=currentCheckType;
   return new Promise(function(resolve){
-    if(!navigator.geolocation){resolve(false);return;}
-    var finished=false;
-    function done(v){if(finished)return;finished=true;resolve(!!v);}
-    try{
-      navigator.geolocation.getCurrentPosition(function(pos){
-        try{onGpsSuccess(pos);}catch(e){}
-        done(gpsOk===true && currentLat!==null && currentLng!==null);
-      },function(err){try{onGpsError(err);}catch(e){}done(false);},{enableHighAccuracy:true,maximumAge:0,timeout:timeoutMs});
-    }catch(e){done(false);}
+    var deadline=Date.now()+GPS_WAIT_MS, timer=setInterval(function(){
+      if(currentCheckType!==wanted||document.hidden||gpsPermissionBlocked||isMockDetected||gpsCanSave_()||Date.now()>=deadline){
+        clearInterval(timer);resolve(currentCheckType===wanted&&gpsCanSave_());
+      }
+    },250);
   });
 }
-function acquireGpsForSubmitV70_(){
-  if(gpsOk&&currentLat!==null&&currentLng!==null)return Promise.resolve(true);
-  function denied(){
-    if(!navigator.permissions||!navigator.permissions.query)return Promise.resolve(false);
-    return navigator.permissions.query({name:'geolocation'}).then(function(st){return !!(st&&st.state==='denied');}).catch(function(){return false;});
-  }
-  return denied().then(function(isDenied){
-    if(isDenied){try{showGpsPermissionHelp();}catch(e){}return false;}
-    try{startGps();setGpsUI('checking','กำลังตรวจ GPS ใหม่ก่อนบันทึก...','ครั้งที่ 1/2');}catch(e){}
-    return requestFreshGpsV70_(10000).then(function(ok){
-      if(ok||isMockDetected)return ok;
-      return new Promise(function(r){setTimeout(r,700);}).then(function(){
-        try{startGps();setGpsUI('checking','กำลังลองรับ GPS อีกครั้ง...','ครั้งที่ 2/2');}catch(e){}
-        return requestFreshGpsV70_(10000);
-      });
-    });
-  });
+function copyGpsIntoPayload_(payload){
+  if(!gpsCanSave_()||payload.checkType!==currentCheckType)return false;
+  payload.latitude=currentLat;payload.longitude=currentLng;payload.accuracy=currentAcc;
+  payload.altitude=currentAlt;payload.speed=currentSpeed;payload.heading=currentHeading;
+  payload.gpsTimestamp=currentGpsTs;payload.distance=Number(gpsDistNow_().toFixed(1));
+  payload.mockDetectedClient=isMockDetected;
+  payload.noGpsData=(currentAlt===null&&currentSpeed===null);
+  return true;
 }
 function handleSubmit(){
-  if(isLoading)return;
+  if(isLoading||gpsSubmitRetryBusyV70)return;
   if(isMockDetected){auditIfIdentified_('MOCK_LOCATION_CLIENT','ตรวจพบ Mock Location ก่อนกดบันทึก');showToast('🚨 ตรวจพบ Mock Location','error',6000);return;}
-  if(!gpsOk||currentLat===null||currentLng===null){
-    if(gpsSubmitRetryBusyV70)return;
+  if(!gpsCanSave_()){
+    if(gpsReasonCode==='OUTSIDE_ALLOWED_AREA'){auditIfIdentified_(gpsReasonCode,gpsMsg.textContent,gpsDist.textContent);showToast('❌ อยู่นอกพื้นที่ที่กำหนด','error',5000);return;}
     gpsSubmitRetryBusyV70=true;
-    auditIfIdentified_('GPS_NOT_READY_RETRY','GPS ยังไม่พร้อมตอนกดบันทึก — เริ่มลองใหม่อัตโนมัติ');
+    auditIfIdentified_(gpsReasonCode,'GPS ยังไม่พร้อมตอนกดบันทึก',gpsDist.textContent);
     showToast('📍 GPS ยังไม่พร้อม กำลังลองรับตำแหน่งใหม่อัตโนมัติ...','',3500);
     acquireGpsForSubmitV70_().then(function(ok){
       gpsSubmitRetryBusyV70=false; updateBtn();
       if(ok){showToast('✅ GPS พร้อมแล้ว','success',1500);setTimeout(handleSubmit,50);}
-      else if(!isMockDetected) showToast('❌ ยังรับ GPS ไม่ได้ กรุณาเปิดสิทธิ์ตำแหน่ง/ออกไปจุดที่รับสัญญาณได้ แล้วกดใหม่','error',6500);
+      else if(!isMockDetected) showToast(gpsMsg.textContent+' — '+gpsDist.textContent,'error',6500);
     }).catch(function(){gpsSubmitRetryBusyV70=false;updateBtn();showToast('❌ ตรวจ GPS ไม่สำเร็จ กรุณาลองอีกครั้ง','error',5000);});
     return;
   }
@@ -2817,11 +2880,18 @@ function handleSubmit(){
   }
   if(lastPosition){var rc=detectMock(lastPosition);if(rc.isMock){isMockDetected=true;auditIfIdentified_('MOCK_LOCATION_RECHECK','ตรวจพบ Mock Location ตอนตรวจซ้ำ',rc.reasons.join('|'));showMockWarn(rc.reasons);setGpsUI('mock','🚨 ตรวจพบ Mock Location','');showToast('🚨 Mock Location','error',6000);return;}}
   var submitTarget=getWorkTarget();
-  var dn=Math.round(calcDist(currentLat,currentLng,submitTarget.lat,submitTarget.lng));
+  var dn=gpsDistNow_();
   if(dn>submitTarget.maxDist){auditIfIdentified_('OUTSIDE_ALLOWED_AREA','อยู่นอกพื้นที่ตอนกดบันทึก','distance='+dn+'m limit='+submitTarget.maxDist+'m');setGpsUI('fail','❌ อยู่นอกพื้นที่','ห่าง '+dn+'ม. | ±'+Math.round(currentAcc)+'m'+gpsCoordsInline_());showToast('❌ ตำแหน่งเปลี่ยนไป — อยู่นอกพื้นที่','error',5000);return;}
   var now=new Date(),yy=now.getFullYear(),mm=pad2(now.getMonth()+1),dd=pad2(now.getDate()),hh=pad2(now.getHours()),mi=pad2(now.getMinutes());
   var ciDate=yy+'-'+mm+'-'+dd,ciTime=hh+':'+mi,dateDisp=dd+'/'+mm+'/'+(yy+543);
-  showConfirm({firstName:fn,lastName:ln,dateDisp:dateDisp,checkInTime:ciTime,dist:dn,acc:currentAcc,origKB:origSizeKB,compKB:compSizeKB},function(){
+  var confirmedType=currentCheckType;
+  showConfirm({firstName:fn,lastName:ln,dateDisp:dateDisp,checkInTime:ciTime,dist:Number(dn.toFixed(1)),acc:Number(currentAcc.toFixed(1)),origKB:origSizeKB,compKB:compSizeKB},function(){
+    if(currentCheckType!==confirmedType||!gpsCanSave_()){
+      auditIfIdentified_(gpsReasonCode,'GPS หรือประเภทเปลี่ยนระหว่างรอยืนยัน',gpsDist.textContent);
+      if(!freshGpsFix_())startGps();
+      showToast('กรุณาตรวจ GPS แล้วกดบันทึกใหม่เพื่อยืนยันตำแหน่งปัจจุบัน','error',6000);return;
+    }
+    dn=Number(gpsDistNow_().toFixed(1));
     var ageAtConfirm=Date.now()-photoCapturedTs;
     if(ageAtConfirm>PHOTO_MAX_AGE_MS){
       resetImage();
@@ -2863,7 +2933,7 @@ function handleSubmit(){
       bfHash        : currentBfHash,
       userAgent     : (navigator.userAgent || '').substring(0, 200),
       platform      : getPlatform(),
-      frontendBuild : 'v7.1-device-hardgate-20261008',
+      frontendBuild : 'v7.2-gps-stability-20261216',
       requestId     : ['scan-v7',currentDeviceId||'no-device',fn,ln,currentCheckType,String(photoCapturedTs||'')].join('|')
     };
 
@@ -2894,10 +2964,10 @@ if(btnReportScanFail){
     var oldText=btnReportScanFail.textContent;
     btnReportScanFail.disabled=true;
     btnReportScanFail.textContent='⏳ กำลังบันทึกเหตุการณ์...';
-    var gpsReason = !gpsOk ? ' (ขณะเกิดเหตุ GPS ยังไม่พร้อม/ไม่สามารถหาตำแหน่งได้)' : '';
+    var gpsReason = !gpsCanSave_() ? ' ('+gpsMsg.textContent+')' : '';
     var msg='ผู้ใช้งานกดแจ้งว่าสแกน/บันทึกเวลาไม่ได้'+gpsReason;
-    var extraReason = !gpsOk ? 'ผู้ใช้แจ้งปัญหาเนื่องจากระบบกำลังค้นหา GPS / หา GPS ไม่พบ' : 'ผู้ใช้กดปุ่มแจ้งปัญหาจากหน้าเว็บ';
-    auditFailure_(!gpsOk ? 'GPS_UNAVAILABLE' : 'USER_REPORTED_SCAN_FAILURE',msg,'MANUAL',extraReason,function(res){
+    var extraReason = !gpsCanSave_() ? gpsReasonCode+' | '+gpsDist.textContent : 'ผู้ใช้กดปุ่มแจ้งปัญหาจากหน้าเว็บ';
+    auditFailure_(!gpsCanSave_() ? gpsReasonCode : 'USER_REPORTED_SCAN_FAILURE',msg,'MANUAL',extraReason,function(res){
       failureAuditBusy_=false;
       btnReportScanFail.disabled=false;
       btnReportScanFail.textContent=oldText;
@@ -3729,28 +3799,7 @@ body.bal-ui #deviceBadge{
   display:none !important;
 }
 </style>
-<script id='no-guidance-script'>
-(function(){
-  function simplifyGpsText(){
-    var msg = document.getElementById('gpsMsg');
-    var bar = document.getElementById('gpsBar');
-    if(!msg || !bar) return;
-    var t = (msg.textContent || '').trim();
-    if(/บล็อก|ไม่อนุญาต|permission|denied/i.test(t)){
-      msg.textContent = 'GPS ไม่พร้อม';
-    }else if(/หมดเวลา|สัญญาณอ่อน|ไม่พบสัญญาณ/i.test(t)){
-      msg.textContent = 'GPS ไม่พร้อม';
-    }
-  }
-  document.addEventListener('DOMContentLoaded', function(){
-    simplifyGpsText();
-    var msg = document.getElementById('gpsMsg');
-    if(msg && window.MutationObserver){
-      new MutationObserver(simplifyGpsText).observe(msg,{childList:true,characterData:true,subtree:true});
-    }
-  });
-})();
-</script>
+<!-- GPS status text is controlled by the GPS state machine. -->
 
 
 <style id="dimensional-color-refresh">
@@ -5076,43 +5125,7 @@ body.bal-ui .tab-nav{
   body.bal-ui .neo-hero{grid-template-columns:1fr !important;}
 }
 </style>
-<script id="stability-hard-fix-script-v1">
-(function(){
-  function installStableGps(){
-    if(typeof window.setGpsUI !== 'function') return;
-    if(window.__stableGpsInstalled) return;
-    window.__stableGpsInstalled = true;
-    var original = window.setGpsUI;
-    window.setGpsUI = function(state,msg,detail){
-      original(state,msg,detail);
-      var bar=document.getElementById('gpsBar');
-      var text=document.getElementById('gpsMsg');
-      if(!bar||!text) return;
-      bar.classList.remove('signal-good','signal-weak','signal-none');
-      var acc=(typeof currentAcc!=='undefined' && isFinite(currentAcc)) ? Number(currentAcc) : null;
-      if(state==='ok'){
-        if(acc!==null && typeof ACC_WARN!=='undefined' && acc>ACC_WARN){
-          bar.classList.add('signal-weak');
-          text.textContent='GPS สัญญาณอ่อน';
-        }else{
-          bar.classList.add('signal-good');
-          text.textContent='GPS พร้อม';
-        }
-      }else if(state==='checking'||state==='warming'){
-        bar.classList.add('signal-weak');
-        text.textContent='กำลังตรวจ GPS';
-      }else{
-        bar.classList.add('signal-none');
-        text.textContent='GPS ไม่พร้อม';
-      }
-      var dist=document.getElementById('gpsDist');
-      if(dist) dist.style.display='none';
-    };
-  }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',installStableGps,{once:true});
-  else installStableGps();
-})();
-</script>
+<!-- GPS status classes and text are set together in setGpsUI(). -->
 
 
 <style id="bottom-sheet-selector-trial-v2">
@@ -6873,6 +6886,7 @@ html body.bal-ui .gps-detail{line-height:1.55!important;}
       if((d.checkType==='เข้า'||d.checkType==='ออก')&&typeof currentCheckType!=='undefined'){
         currentCheckType=d.checkType;
         if(typeof updateCheckTypeUI==='function')updateCheckTypeUI();
+        if(typeof evaluateGpsFix_==='function'&&freshGpsFix_())evaluateGpsFix_();
       }
     }catch(e){}
   }
@@ -7046,5 +7060,372 @@ html body.bal-ui.camera-returning *{transition-duration:.01ms!important;animatio
 })();
 </script>
 
+
+<style id="gps-reliability-v72">
+html body.bal-ui .neo-side{height:auto!important;min-height:0!important;max-height:none!important;gap:6px!important;}
+html body.bal-ui #gpsBar{display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-content:center!important;align-items:center!important;column-gap:12px!important;row-gap:4px!important;height:auto!important;min-height:78px!important;max-height:none!important;padding:12px 14px!important;overflow:visible!important;contain:none!important;}
+html body.bal-ui #gpsBar .gps-dot{grid-column:1;grid-row:1 / span 2;align-self:center!important;}
+html body.bal-ui #gpsMsg{grid-column:2;grid-row:1;font-size:14px!important;line-height:1.35!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;width:auto!important;}
+html body.bal-ui #gpsDist{grid-column:2;grid-row:2;display:block!important;font-size:11px!important;line-height:1.45!important;white-space:normal!important;word-break:normal!important;overflow-wrap:anywhere!important;margin:0!important;width:auto!important;text-align:left!important;color:inherit!important;opacity:.86!important;}
+html body.bal-ui #btnRetryGps.show{display:block!important;align-self:flex-end!important;min-height:36px!important;padding:6px 14px!important;color:#52718a!important;background:#f6f8fa!important;border:1px solid #d7e1e8!important;box-shadow:none!important;}
+html body.bal-ui #btnRetryGps:not(.show){display:none!important;}
+html body.bal-ui #gpsBar.signal-good #gpsMsg{color:#2f7450!important;}
+html body.bal-ui #gpsBar.signal-weak #gpsMsg{color:#966316!important;}
+html body.bal-ui #gpsBar.signal-none #gpsMsg{color:#ac4d45!important;}
+@media(min-width:481px){html body.bal-ui #gpsBar{min-height:110px!important;flex:1 1 auto!important;}}
+</style>
+
+<style id="ink-copper-approved-v1">
+/* Approved Ink & Copper / Control Desk. Presentation-only; existing workflow and IDs retained. */
+html{background:#f0eeeb!important}
+html.app-booting,html.app-booting::before{background:#f0eeeb!important;color:#30353c!important}
+html body.bal-ui.ink-copper{
+ --ink:#30353c;--paper:#f7f5f2;--muted-ink:#6d6963;--ink-line:#e2ddd5;--ink-soft:#eae8e4;--copper:#995831;--copper-soft:#f4e7d9;
+ --text:#272b30;--tm:#30353c;--tl:#6d6963;--muted:#6d6963;--ac:#995831;--ag:#30353c;--wl:#30353c;
+ color:#272b30!important;background:#f0eeeb!important;
+ padding:12px 12px calc(84px + env(safe-area-inset-bottom))!important;
+ font-family:'Noto Sans Thai','Prompt',system-ui,sans-serif!important;
+}
+html body.bal-ui.ink-copper button,html body.bal-ui.ink-copper input,html body.bal-ui.ink-copper select,html body.bal-ui.ink-copper textarea{font-family:'Noto Sans Thai','Prompt',system-ui,sans-serif!important}
+html body.bal-ui.ink-copper::before,html body.bal-ui.ink-copper::after,html body.bal-ui.ink-copper .neo-topbar{display:none!important}
+html body.bal-ui.ink-copper #mainCard{width:100%!important;max-width:540px!important;margin:0 auto!important;background:#f7f5f2!important;border:1px solid #e2ddd5!important;border-radius:24px!important;box-shadow:0 6px 22px #30353c0b!important;overflow:visible!important}
+html body.bal-ui.ink-copper #mainCard .card-header{position:relative!important;display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;grid-template-rows:auto auto!important;column-gap:11px!important;row-gap:0!important;align-items:center!important;padding:18px 16px 15px!important;text-align:left!important;background:transparent!important;min-height:0!important}
+html body.bal-ui.ink-copper .ink-header-icon{grid-column:1;grid-row:1/3;display:grid;place-items:center;width:42px;height:42px;background:#eae8e4;border-radius:12px;color:#30353c}
+html body.bal-ui.ink-copper .ink-header-icon svg{width:21px;height:21px;stroke:currentColor}
+html body.bal-ui.ink-copper #mainCard .card-header h1,html body.bal-ui.ink-copper #inkHeaderTitle{grid-column:2;grid-row:1;color:#272b30!important;font-size:21px!important;line-height:1.25!important;font-weight:700!important;margin:0!important;letter-spacing:0!important}
+html body.bal-ui.ink-copper #inkHeaderTitle{display:none}
+html body.bal-ui.ink-copper.ink-checkin #inkHeaderTitle{display:block!important}
+html body.bal-ui.ink-copper.ink-checkin #pageTitle{display:none!important}
+html body.bal-ui.ink-copper #mainCard .dept-badge{grid-column:2;grid-row:2;display:block!important;background:none!important;border:0!important;box-shadow:none!important;font-size:11px!important;font-weight:400!important;line-height:1.4!important;letter-spacing:0!important;color:#6d6963!important;padding:0!important;margin:0!important}
+html body.bal-ui.ink-copper #mainCard .dept-badge svg,html body.bal-ui.ink-copper #pageSubtitle,html body.bal-ui.ink-copper #mainCard .mode-pill{display:none!important}
+html body.bal-ui.ink-copper #checkinPage .ink-mode-group{padding:0 16px 15px}
+html body.bal-ui.ink-copper #checkinPage .neo-mini-kicker,html body.bal-ui.ink-copper #checkinPage .ink-form-heading{color:#272b30!important;font-size:12px!important;font-weight:700!important;letter-spacing:0!important;margin:0 0 7px!important;text-transform:none!important}
+html body.bal-ui.ink-copper #checkTypeToggle{box-sizing:border-box!important;width:100%!important;max-width:none!important;min-height:54px!important;display:grid!important;grid-template-columns:1fr 1fr!important;gap:4px!important;padding:4px!important;margin:0!important;border:1px solid #e2ddd5!important;background:#edebe7!important;border-radius:15px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn[data-type]{position:relative!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:9px!important;min-height:44px!important;height:auto!important;padding:7px 4px!important;background:transparent!important;border:1px solid transparent!important;border-radius:11px!important;box-shadow:none!important;font-size:14px!important;line-height:1.3!important;font-weight:600!important;color:#6d6963!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type="เข้า"]{background:#e0ddd8!important;border-color:#d5d1cb!important;color:#30353c!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type="ออก"]{background:#f4e7d9!important;border-color:#e7cfbb!important;color:#995831!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn svg{width:19px!important;height:19px!important;color:inherit!important;opacity:1!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-caption,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn::before,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn::after{display:none!important;content:none!important}
+/* Live clock and GPS side-by-side, ready state with large real accuracy. */
+html body.bal-ui.ink-copper #checkinPage .neo-hero{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr)!important;align-items:stretch!important;gap:9px!important;padding:0 16px 16px!important;min-width:0!important}
+html body.bal-ui.ink-copper #checkinPage .neo-hero>div{min-width:0!important}
+html body.bal-ui.ink-copper #checkinPage .live-clock-wrap{box-sizing:border-box!important;width:100%!important;min-height:146px!important;height:100%!important;max-height:none!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:9px!important;padding:13px 12px!important;margin:0!important;overflow:visible!important;contain:none!important;border:1px solid #e2ddd5!important;border-radius:17px!important;background:#fff!important;box-shadow:0 3px 9px #30353c06!important}
+html body.bal-ui.ink-copper #checkinPage .live-clock-wrap::before,html body.bal-ui.ink-copper #checkinPage .live-clock-wrap::after{display:none!important;content:none!important}
+html body.bal-ui.ink-copper #checkinPage .live-label{font-size:11px!important;text-transform:none!important;letter-spacing:0!important;color:#6d6963!important;text-align:left!important}
+html body.bal-ui.ink-copper #liveClock{font-size:clamp(20px,6.9vw,38px)!important;line-height:1.1!important;letter-spacing:-.6px!important;font-weight:700!important;color:#272b30!important;text-align:left!important;white-space:nowrap!important;min-width:0!important;width:auto!important;margin:7px 0 4px!important;font-variant-numeric:tabular-nums!important}
+html body.bal-ui.ink-copper #liveDate{font-size:10px!important;font-weight:400!important;color:#6d6963!important;height:auto!important;min-height:0!important;max-height:none!important;line-height:1.4!important;text-align:left!important;white-space:normal!important;overflow:visible!important;word-break:normal!important}
+html body.bal-ui.ink-copper #checkinPage .neo-side{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;min-width:0!important;height:auto!important;min-height:0!important;max-height:none!important}
+html body.bal-ui.ink-copper #gpsBar{
+ --status:#956218;--status-bg:#fbf1df;--status-border:#ead6b6;
+ position:relative!important;display:grid!important;grid-template-columns:10px minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-content:start!important;align-items:center!important;gap:7px 5px!important;flex:1 1 auto!important;padding:11px 10px!important;min-width:0!important;width:100%!important;height:auto!important;min-height:146px!important;max-height:none!important;overflow:visible!important;contain:none!important;background:#fff!important;border:1px solid #e2ddd5!important;border-radius:17px!important;box-shadow:0 3px 9px #30353c06!important;color:var(--status)!important
+}
+html body.bal-ui.ink-copper #gpsBar.signal-good{--status:#237655;--status-bg:#e7f1e9;--status-border:#d8e9dd}
+html body.bal-ui.ink-copper #gpsBar.signal-weak,html body.bal-ui.ink-copper #gpsBar.checking{--status:#956218;--status-bg:#fbf1df;--status-border:#ead6b6}
+html body.bal-ui.ink-copper #gpsBar.signal-none,html body.bal-ui.ink-copper #gpsBar.mock,html body.bal-ui.ink-copper #gpsBar.fail{--status:#a73d40;--status-bg:#f9e9e7;--status-border:#efd2d0}
+html body.bal-ui.ink-copper #gpsBar .gps-dot{grid-column:1!important;grid-row:1!important;position:relative!important;width:7px!important;height:7px!important;min-width:7px!important;max-width:7px!important;align-self:center!important;border:0!important;border-radius:100%!important;background:var(--status)!important;color:var(--status)!important;box-shadow:none!important;animation:none!important}
+html body.bal-ui.ink-copper #gpsBar .gps-dot::before,html body.bal-ui.ink-copper #gpsBar .gps-dot::after{display:none!important;content:none!important}
+html body.bal-ui.ink-copper #gpsBar #gpsMsg{grid-column:2!important;grid-row:1!important;margin:0!important;padding:0!important;min-width:0!important;width:auto!important;max-width:100%!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important;font-size:11px!important;font-weight:700!important;line-height:1.4!important;color:var(--status)!important}
+html body.bal-ui.ink-copper #gpsBar #gpsDist{grid-column:1/-1!important;grid-row:2!important;width:auto!important;min-width:0!important;margin:0!important;display:block!important;padding:0!important;font-size:11px!important;line-height:1.5!important;text-align:left!important;color:#55534f!important;opacity:1!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
+html body.bal-ui.ink-copper #gpsBar #gpsDist:empty{display:none!important}
+html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready{grid-template-rows:auto auto!important}
+html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready #gpsDist{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important}
+html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready::before{content:""!important;position:absolute!important;top:8px!important;left:7px!important;right:7px!important;height:25px!important;border:1px solid var(--status-border)!important;border-radius:12px!important;background:var(--status-bg)!important;z-index:0;pointer-events:none!important}
+html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready #gpsMsg,html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready .gps-dot{position:relative!important;z-index:1!important}
+html body.bal-ui.ink-copper #inkGpsMetrics{display:none}
+html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready #inkGpsMetrics{display:flex!important;grid-column:1/-1;grid-row:2;flex-direction:column;align-items:center;gap:7px;padding:10px 0 2px;min-width:0}
+html body.bal-ui.ink-copper #inkGpsAccuracy{font-size:clamp(18px,5.4vw,26px);font-weight:700;color:#272b30;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+html body.bal-ui.ink-copper #inkGpsDistance{color:#6d6963;font-size:10.5px;text-align:center;overflow-wrap:anywhere}
+html body.bal-ui.ink-copper .ink-gps-track{height:5px;border-radius:5px;background:#eae8e4;width:100%;overflow:hidden;margin-top:4px}
+html body.bal-ui.ink-copper #inkGpsProgress{height:100%;background:#237655;border-radius:5px;width:0}
+html body.bal-ui.ink-copper #btnRetryGps.show{display:block!important;width:100%!important;max-width:100%!important;background:#fff!important;color:#995831!important;border:1px solid #e2ddd5!important;border-radius:10px!important;box-shadow:none!important;min-height:44px!important;height:auto!important;padding:8px 6px!important;line-height:1.3!important;white-space:normal!important;font-size:11px!important}
+html body.bal-ui.ink-copper #btnRetryGps:not(.show){display:none!important}
+html body.bal-ui.ink-copper .form-body{padding:0 16px 16px!important}
+html body.bal-ui.ink-copper #checkinPage .field-group.ink-field{background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;margin:0 0 10px!important;border-radius:0!important;min-height:0!important}
+html body.bal-ui.ink-copper #checkinPage .field-group.ink-field>label{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
+html body.bal-ui.ink-copper #nsTrigger{display:flex!important;align-items:center!important;min-height:70px!important;padding:10px 11px!important;gap:11px!important;background:#fff!important;border:1px solid #e2ddd5!important;border-radius:15px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #nsTrigger.required-miss{border-color:#bd464a!important;box-shadow:0 0 0 2px #bd464a22!important}
+html body.bal-ui.ink-copper #nsAvatar{width:42px!important;height:42px!important;min-width:42px!important;background:#eae8e4!important;color:#30353c!important;box-shadow:none!important;border-radius:10px!important;font-size:15px!important}
+html body.bal-ui.ink-copper #nsAvatar svg{width:21px;height:21px;stroke:#30353c}
+html body.bal-ui.ink-copper #nsTrigger .ns-sublabel{font-size:12px!important;color:#272b30!important;font-weight:700!important;line-height:1.4!important}
+html body.bal-ui.ink-copper #nsTriggerText{font-size:14px!important;color:#272b30!important;line-height:1.4!important;font-weight:600!important;white-space:normal!important;overflow-wrap:anywhere!important}
+html body.bal-ui.ink-copper #nsTriggerText.placeholder{font-size:11px!important;font-weight:400!important;color:#6d6963!important}
+html body.bal-ui.ink-copper #nsTrigger .ns-arrow{color:#30353c!important;width:15px!important;height:15px!important}
+html body.bal-ui.ink-copper #nsPanel{background:#fbfaf8!important}
+html body.bal-ui.ink-copper #uploadZone{position:relative!important;background:#fff!important;border:1px solid #e2ddd5!important;border-radius:15px!important;box-shadow:none!important;min-height:118px!important;height:auto!important;overflow:hidden!important}
+html body.bal-ui.ink-copper #uploadZone.required-missing{border-color:#bd464a!important}
+html body.bal-ui.ink-copper #uploadPlaceholder{min-height:118px!important;max-height:none!important;height:auto!important;padding:12px!important;gap:3px 12px!important;grid-template-columns:58px minmax(0,1fr);grid-template-rows:auto auto auto;align-content:center!important;align-items:center!important;justify-items:start!important;text-align:left!important;pointer-events:none!important}
+html body.bal-ui.ink-copper #uploadPlaceholder:not([style*="none"]){display:grid!important}
+html body.bal-ui.ink-copper #uploadPlaceholder[style*="none"]{display:none!important}
+html body.bal-ui.ink-copper #uploadPlaceholder>svg{grid-column:1;grid-row:1/4;width:58px!important;height:58px!important;box-sizing:border-box!important;background:#eae8e4!important;border-radius:12px!important;padding:15px!important;color:#30353c!important;opacity:1!important}
+html body.bal-ui.ink-copper #uploadPlaceholder .up-title{grid-column:2;grid-row:1;font-size:13px!important;font-weight:700!important;color:#272b30!important;line-height:1.4!important;margin:0!important}
+html body.bal-ui.ink-copper #uploadPlaceholder .up-sub{grid-column:2;grid-row:2;color:#6d6963!important;font-size:11px!important;text-align:left!important;line-height:1.4!important;margin:0!important}
+html body.bal-ui.ink-copper .ink-camera-cta{display:inline-flex;align-items:center;gap:6px;grid-column:2;grid-row:3;min-height:30px;padding:5px 13px;margin-top:4px;border-radius:8px;background:#eae8e4;border:1px solid #e2ddd5;color:#30353c;font-size:11px;font-weight:700;white-space:nowrap}
+html body.bal-ui.ink-copper .ink-camera-cta svg{width:15px!important;height:15px!important;color:#30353c!important;opacity:1!important}
+html body.bal-ui.ink-copper #imageInput{position:absolute!important;inset:0!important;z-index:10!important;width:100%!important;height:100%!important;opacity:0!important;cursor:pointer!important}
+html body.bal-ui.ink-copper #imageInput:focus-visible{outline:2px solid #995831!important}
+html body.bal-ui.ink-copper #uploadZone:focus-within{outline:2px solid #995831;outline-offset:2px}
+html body.bal-ui.ink-copper #preview-wrap{position:relative!important;background:#fff!important;min-height:118px!important;height:auto!important;max-height:none!important;padding:12px!important;gap:4px 11px!important;grid-template-columns:78px minmax(0,1fr) 34px;grid-template-rows:auto auto auto;align-items:center!important;overflow:visible!important}
+html body.bal-ui.ink-copper #preview-wrap[style*="block"]{display:grid!important}
+html body.bal-ui.ink-copper #preview-wrap::after{display:none!important;content:none!important}
+html body.bal-ui.ink-copper #previewImg{grid-column:1;grid-row:1/4;display:block!important;width:78px!important;height:78px!important;min-height:78px!important;max-height:78px!important;object-fit:cover!important;border-radius:10px!important}
+html body.bal-ui.ink-copper .ink-preview-title{grid-column:2;grid-row:1;color:#272b30;font-size:12px;font-weight:700}
+html body.bal-ui.ink-copper #previewBadge{position:static!important;grid-column:2/4;grid-row:2;justify-self:start!important;max-width:100%!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;background:#eae8e4!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;color:#30353c!important;font-size:10px!important;padding:2px 7px!important;margin:0!important;border-radius:6px!important}
+html body.bal-ui.ink-copper #preview-wrap.ink-photo-valid #previewBadge{color:#237655!important;background:#e6f1e8!important}
+html body.bal-ui.ink-copper #preview-wrap.ink-photo-failed #previewBadge{color:#a73d40!important;background:#f9e9e7!important}
+html body.bal-ui.ink-copper #sizeBadge{position:static!important;grid-column:2/4;grid-row:4;font-size:10px!important;background:transparent!important;color:#6d6963!important;border:0!important;box-shadow:none!important;padding:0!important;justify-self:start!important}
+html body.bal-ui.ink-copper .ink-retake{grid-column:2/4;grid-row:3;justify-self:start;margin:0}
+html body.bal-ui.ink-copper #removeImg{position:relative!important;grid-column:3;grid-row:1;top:auto!important;right:auto!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;z-index:15!important;border:1px solid #e2ddd5!important;background:#f4f1ed!important;color:#30353c!important;border-radius:9px!important;box-shadow:none!important;backdrop-filter:none!important;font-size:16px!important}
+html body.bal-ui.ink-copper #photoStatus.fail,html body.bal-ui.ink-copper #uploadHint.show{display:block!important;color:#a73d40!important;background:#f9e9e7!important;border:1px solid #efd2d0!important;padding:8px!important;font-size:11px!important}
+html body.bal-ui.ink-copper #submitBtn,html body.bal-ui.ink-copper #submitBtn.mode-out,html body.bal-ui.ink-copper #submitBtn.gps-pending{background:#30353c!important;color:white!important;box-shadow:none!important;border:0!important;min-height:52px!important;height:auto!important;border-radius:14px!important;margin:14px 0 0!important;padding:12px!important;line-height:1.4!important;font-size:14px!important;font-weight:700!important;letter-spacing:0!important;filter:none!important}
+html body.bal-ui.ink-copper #submitBtn.is-disabled{opacity:.5!important}
+html body.bal-ui.ink-copper #submitBtn.gps-pending:not(.is-disabled){opacity:.82!important}
+html body.bal-ui.ink-copper #submitBtn::before,html body.bal-ui.ink-copper #submitBtn::after{display:none!important;content:none!important}
+html body.bal-ui.ink-copper #scanFailWrap{display:block!important;padding:0!important;margin:6px 0 0!important;background:transparent!important;border:0!important;box-shadow:none!important;text-align:center}
+html body.bal-ui.ink-copper #btnReportScanFail{display:inline-block!important;background:transparent!important;border:0!important;box-shadow:none!important;font-size:10.5px!important;min-height:34px!important;padding:5px!important;color:#6d6963!important;text-decoration:underline!important}
+html body.bal-ui.ink-copper .tab-nav{background:#fff!important;border:1px solid #e2ddd5!important;border-radius:15px!important;box-shadow:0 5px 18px #30353c0b!important;width:min(540px,calc(100% - 24px))!important;padding:4px!important;gap:4px!important;min-height:57px!important;height:57px!important;max-height:57px!important;bottom:max(10px,env(safe-area-inset-bottom))!important}
+html body.bal-ui.ink-copper .tab-btn{min-width:0!important;min-height:47px!important;height:47px!important;max-height:47px!important;padding:3px 2px!important;border-radius:10px!important;color:#6d6963!important;background:transparent!important;font-size:10px!important;gap:3px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper .tab-btn svg{width:18px!important;height:18px!important}
+html body.bal-ui.ink-copper .tab-btn.active,html body.bal-ui.ink-copper #tabCheckin.active{color:#30353c!important;background:#eae8e4!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #confirmModal .modal-header{background:#f4f1ed!important}
+html body.bal-ui.ink-copper #confirmModal .modal-btn.confirm,html body.bal-ui.ink-copper #modalConfirm.mode-out{background:#30353c!important;color:#fff!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #toast.success{background:#237655!important}
+html body.bal-ui.ink-copper #toast.error{background:#a73d40!important}
+html body.bal-ui.ink-copper button:focus-visible{outline:2px solid #995831!important;outline-offset:2px!important}
+@media(max-width:350px){
+ html body.bal-ui.ink-copper #checkinPage .neo-hero{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)!important;gap:6px!important;padding-left:10px!important;padding-right:10px!important}
+ html body.bal-ui.ink-copper #checkinPage .live-clock-wrap{padding:12px 7px!important}
+ html body.bal-ui.ink-copper #gpsBar{padding:10px 7px!important}
+ html body.bal-ui.ink-copper .form-body,html body.bal-ui.ink-copper #checkinPage .ink-mode-group{padding-left:10px!important;padding-right:10px!important}
+ html body.bal-ui.ink-copper #liveClock{font-size:clamp(19px,6.8vw,24px)!important}
+}
+/* Approved Floating Seal: verified result only, automatic return, no acknowledge control. */
+html.ink-success-open,html body.ink-success-open{overflow:hidden!important}
+html body.bal-ui.ink-copper #successOverlay.success-overlay{position:fixed!important;inset:0!important;align-items:center!important;justify-content:center!important;z-index:50010!important;overflow:auto!important;overscroll-behavior:contain;padding:12px!important;background:rgba(35,39,43,.53)!important;backdrop-filter:blur(1.15px)!important;-webkit-backdrop-filter:blur(1.15px)!important}
+html body.bal-ui.ink-copper #successOverlay:not(.active){display:none!important}
+html body.bal-ui.ink-copper #successOverlay.active{display:flex!important}
+html body.bal-ui.ink-copper #successOverlay .success-box{box-sizing:border-box!important;width:100%!important;max-width:404px!important;max-height:calc(100vh - 24px)!important;max-height:calc(100dvh - 24px)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;border-radius:0!important;border:0!important;background:transparent!important;margin:0!important;padding:57px 3px 10px!important;box-shadow:none!important;animation:none!important;outline:none!important}
+html body.bal-ui.ink-copper #successOverlay .success-box:focus{outline:none!important}
+html body.bal-ui.ink-copper #successOverlay .ink-success-panel{position:relative;box-sizing:border-box;min-width:0;background:#fdfcfb;border:1px solid #ebe6df;border-radius:24px;box-shadow:0 10px 34px rgba(35,33,29,.13)}
+html body.bal-ui.ink-copper #successOverlay .success-header,html body.bal-ui.ink-copper #successOverlay .success-header.mode-out{position:static!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:0!important;background:transparent!important;color:#292d32!important;text-align:center!important;padding:67px 13px 16px!important;overflow:visible!important;border:0!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #successOverlay .success-header::before,html body.bal-ui.ink-copper #successOverlay .success-header::after{display:none!important;content:none!important}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap,html body.bal-ui.ink-copper #successOverlay .success-header.mode-out .success-check-wrap{position:absolute!important;top:-55px!important;left:50%!important;transform:translateX(-50%)!important;display:grid!important;place-items:center!important;width:110px!important;height:110px!important;min-width:110px!important;min-height:110px!important;flex:none!important;margin:0!important;border-radius:50%!important;background:#fdfcfb!important;border:1px solid #e6e4de!important;box-shadow:0 6px 15px #23211d22!important;animation:none!important;z-index:1!important}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap::after,html body.bal-ui.ink-copper #successOverlay .success-check-wrap::before{display:none!important;content:none!important}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap svg{width:88px!important;height:88px!important;stroke:none!important;overflow:visible!important}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap .ink-halo{stroke:#dce9df!important;fill:#e8f2ec!important;stroke-width:1.4;transform-origin:50% 50%}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap .ink-seal-fill{fill:#f8fcf9!important;stroke:none!important}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap .ink-ring{stroke:#267254!important;fill:none!important;stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;transform:rotate(-90deg);transform-origin:50% 50%}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap .ink-tick{stroke:#267254!important;fill:none!important;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:0}
+html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-success-panel{animation:inkSuccessEnter .28s cubic-bezier(.2,.8,.2,1) both!important}
+html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-halo{animation:inkHalo .65s .06s ease-out both!important}
+html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-ring{animation:inkDraw .55s .08s cubic-bezier(.2,.75,.2,1) both!important}
+html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-tick{animation:inkDraw .38s .45s ease-out both!important}
+html body.bal-ui.ink-copper #successOverlay .success-title{color:#292d32!important;font-size:clamp(21px,6.8vw,28px)!important;line-height:1.32!important;font-weight:700!important;margin:0!important;text-align:center!important;align-self:center!important;white-space:normal!important;overflow-wrap:anywhere!important;letter-spacing:-.3px!important}
+html body.bal-ui.ink-copper #successOverlay .success-subtitle{display:none!important}
+html body.bal-ui.ink-copper #successOverlay .success-body{padding:0 18px 24px!important}
+html body.bal-ui.ink-copper #successOverlay .success-info-grid{display:flex!important;flex-direction:column!important;gap:10px!important;margin:0!important;min-width:0!important}
+html body.bal-ui.ink-copper #successOverlay .ink-success-time{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 9px;border-radius:15px;background:#f2eee8;border:1px solid #e7ded2;color:#292d32;text-align:center}
+html body.bal-ui.ink-copper #successOverlay .ink-success-mode{font-size:11.5px;font-weight:700;color:#926141}
+html body.bal-ui.ink-copper #successOverlay .ink-success-clock{font-size:clamp(36px,11vw,46px);line-height:1.2;font-weight:700;letter-spacing:-.8px;color:#292d32;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+html body.bal-ui.ink-copper #successOverlay .ink-success-date{font-size:11.5px;font-weight:400;color:#68645f}
+html body.bal-ui.ink-copper #successOverlay .ink-success-details{display:flex;flex-direction:column;background:transparent;border:0;border-radius:0;padding:0 6px;min-width:0}
+html body.bal-ui.ink-copper #successOverlay .ink-success-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 0;font-size:11px;line-height:1.45;color:#68645f}
+html body.bal-ui.ink-copper #successOverlay .ink-success-row+.ink-success-row{border-top:1px solid #e8e2da}
+html body.bal-ui.ink-copper #successOverlay .ink-success-value{font-size:12.5px;font-weight:700;color:#292d32;text-align:right;min-width:0;overflow-wrap:anywhere}
+html body.bal-ui.ink-copper #successOverlay .ink-success-gps{font-size:11.5px;font-weight:700;color:#267254;display:inline-flex;align-items:center;gap:6px}
+html body.bal-ui.ink-copper #successOverlay .ink-success-dot{display:inline-block;width:8px;height:8px;flex:none;border-radius:50%;background:#267254}
+html body.bal-ui.ink-copper #successOverlay #successDistRing,html body.bal-ui.ink-copper #successOverlay #successCloseBtn{display:none!important;visibility:hidden!important}
+html body.bal-ui.ink-copper #successOverlay .ink-autoclose{display:flex;flex-direction:column;gap:9px;margin:20px 6px 0;text-align:center;font-size:10.5px;color:#68645f;line-height:1.4}
+html body.bal-ui.ink-copper #successOverlay .ink-autoclose-track{height:3.5px;border-radius:4px;background:#e9e4de;overflow:hidden}
+html body.bal-ui.ink-copper #successOverlay .ink-autoclose-fill{height:100%;width:100%;border-radius:4px;background:#b78963;transform-origin:left center;transform:scaleX(1)}
+html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-autoclose-fill{animation:inkCountdown 5s linear both!important}
+html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOverlayOut .2s ease-out both!important}
+@keyframes inkSuccessEnter{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes inkHalo{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
+@keyframes inkDraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes inkCountdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes inkOverlayOut{from{opacity:1}to{opacity:0}}
+@media(max-height:620px){
+ html body.bal-ui.ink-copper #successOverlay .success-box{padding-top:47px!important}
+ html body.bal-ui.ink-copper #successOverlay .success-header{padding-top:54px!important;padding-bottom:10px!important}
+ html body.bal-ui.ink-copper #successOverlay .success-check-wrap{top:-45px!important;width:90px!important;height:90px!important;min-width:90px!important;min-height:90px!important}
+ html body.bal-ui.ink-copper #successOverlay .success-check-wrap svg{width:72px!important;height:72px!important}
+ html body.bal-ui.ink-copper #successOverlay .success-body{padding-bottom:16px!important}
+ html body.bal-ui.ink-copper #successOverlay .ink-autoclose{margin-top:10px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-success-panel,
+ html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-ring,
+ html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-tick,
+ html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-halo,
+ html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-autoclose-fill,
+ html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:none!important}
+}
+
+</style>
+<script id="ink-copper-presentation-v1">
+(function(){
+  'use strict';
+  var byId=function(id){return document.getElementById(id);};
+  var make=function(tag,cls,txt){var el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
+  var clockSvg='<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  var personSvg='<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.7"/><path d="M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1z"/></svg>';
+  var cameraSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="4"/></svg>';
+  function formatDate(input){
+    var str=String(input==null?'':input);
+    var m=str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(!m)return str;
+    var months=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+    var mo=Number(m[2]);return mo>=1&&mo<=12?Number(m[1])+' '+months[mo-1]+' '+m[3]:str;
+  }
+  function initLayout(){
+    // Existing interactions stay on the same DOM nodes: no cloned/replaced inputs, tabs or buttons.
+    var page=byId('checkinPage'),main=byId('mainCard'),header=main.querySelector('.card-header'),toggle=byId('checkTypeToggle');
+    var headerIcon=make('div','ink-header-icon');headerIcon.innerHTML=clockSvg;header.insertBefore(headerIcon,header.firstChild);
+    var headerTitle=make('h1','', 'บันทึกเวลา');headerTitle.id='inkHeaderTitle';header.appendChild(headerTitle);
+    function syncPage(){document.body.classList.toggle('ink-checkin',!page.classList.contains('hidden'));}
+    syncPage();if(window.MutationObserver)new MutationObserver(syncPage).observe(page,{attributes:true,attributeFilter:['class']});
+    var hero=page.querySelector('.neo-hero'),form=page.querySelector('.form-body');
+    if(hero&&toggle&&form){
+      var mode=make('div','ink-mode-group'),kicker=form.querySelector('.neo-mini-kicker')||make('div','neo-mini-kicker');
+      kicker.textContent='ประเภทการบันทึก';
+      mode.appendChild(kicker);mode.appendChild(toggle);page.insertBefore(mode,hero);
+      form.insertBefore(make('div','ink-form-heading','ข้อมูลการบันทึก'),form.firstChild);
+    }
+    var trigger=byId('nsTrigger'),nameGroup=trigger.closest('.field-group');
+    if(nameGroup)nameGroup.classList.add('ink-field');
+    trigger.setAttribute('aria-label','เลือกหรือค้นหาชื่อ-นามสกุล');
+    var sub=trigger.querySelector('.ns-sublabel');if(sub)sub.textContent='ชื่อ-นามสกุล';
+    var txt=byId('nsTriggerText'),avatar=byId('nsAvatar');
+    if(txt.classList.contains('placeholder'))txt.textContent='กรุณาเลือกชื่อ-นามสกุล';
+    if(avatar.textContent.trim()==='👤')avatar.innerHTML=personSvg;
+    var zone=byId('uploadZone'),photoGroup=zone.closest('.field-group'),ph=byId('uploadPlaceholder'),input=byId('imageInput'),preview=byId('preview-wrap');
+    if(photoGroup)photoGroup.classList.add('ink-field');
+    ph.querySelector('.up-title').textContent='ถ่ายภาพหน้างาน';
+    ph.querySelector('.up-sub').textContent='ภาพล่าสุดไม่เกิน 5 นาที';
+    var cta=make('span','ink-camera-cta');cta.innerHTML=cameraSvg+'<span>เปิดกล้อง</span>';ph.appendChild(cta);
+    input.setAttribute('aria-label','เปิดกล้องถ่ายภาพหน้างาน');
+    var photoTitle=make('div','ink-preview-title','ภาพหน้างาน');preview.appendChild(photoTitle);
+    var retake=make('span','ink-camera-cta ink-retake');retake.innerHTML=cameraSvg+'<span>ถ่ายใหม่</span>';preview.appendChild(retake);
+    byId('removeImg').setAttribute('aria-label','ลบภาพที่ถ่าย');byId('removeImg').setAttribute('title','ลบภาพที่ถ่าย');
+    // The transparent original file input is the only camera trigger. No synthetic/double click.
+    function syncPhoto(){
+      var s=byId('photoStatus'),ok=s.classList.contains('ok'),fail=s.classList.contains('fail');
+      preview.classList.toggle('ink-photo-valid',ok);preview.classList.toggle('ink-photo-failed',fail);
+      photoTitle.textContent=ok?'ถ่ายภาพเรียบร้อย':fail?'กรุณาถ่ายภาพใหม่':'กำลังตรวจสอบภาพ';
+    }
+    syncPhoto();if(window.MutationObserver)new MutationObserver(syncPhoto).observe(byId('photoStatus'),{attributes:true,attributeFilter:['class']});
+    // Display existing ready-state values, never change the GPS state, original text or eligibility.
+    var gps=byId('gpsBar'),dist=byId('gpsDist'),metrics=make('div','');metrics.id='inkGpsMetrics';metrics.setAttribute('aria-hidden','true');
+    var acc=make('div','');acc.id='inkGpsAccuracy';var distance=make('div','');distance.id='inkGpsDistance';
+    var track=make('div','ink-gps-track'),progress=make('div','');progress.id='inkGpsProgress';track.appendChild(progress);
+    metrics.appendChild(acc);metrics.appendChild(distance);metrics.appendChild(track);gps.appendChild(metrics);
+    function syncGps(){
+      var detail=dist.textContent||'',match=detail.match(/^ห่าง\s+(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*ม\.\s*·\s*±(\d+(?:\.\d+)?)\s*ม\.$/);
+      var ready=!!(gps.classList.contains('signal-good')&&match&&Number(match[2])>0);
+      if(ready){
+        acc.textContent='±'+match[3]+' ม.';distance.textContent='ห่าง '+match[1]+' / '+match[2]+' ม.';
+        progress.style.width=Math.min(100,Math.max(0,Number(match[1])/Number(match[2])*100))+'%';
+      }else{acc.textContent='';distance.textContent='';progress.style.width='0%';}
+      gps.classList.toggle('ink-metrics-ready',ready);
+    }
+    syncGps();
+    if(window.MutationObserver){var observer=new MutationObserver(syncGps);observer.observe(gps,{attributes:true,attributeFilter:['class']});observer.observe(dist,{childList:true,characterData:true,subtree:true});}
+    // Preserve the original navigation handler and shorten its visible label only.
+    var tabHistory=byId('tabHistory');Array.prototype.forEach.call(tabHistory.childNodes,function(node){if(node.nodeType===3&&node.nodeValue.trim())node.nodeValue='ประวัติ';});
+    var tabCheckin=byId('tabCheckin'),tabSvg=tabCheckin.querySelector('svg');if(tabSvg){tabSvg.innerHTML='<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';tabSvg.setAttribute('stroke-width','1.8');}
+  }
+  function initSuccess(){
+    var overlay=byId('successOverlay'),box=overlay.querySelector('.success-box'),header=byId('successHeader'),body=overlay.querySelector('.success-body'),wrap=overlay.querySelector('.success-check-wrap'),title=overlay.querySelector('.success-title'),closeBtn=byId('successCloseBtn');
+    // Only the result presentation changes. Existing result element IDs and close action remain available.
+    var panel=make('div','ink-success-panel');
+    box.appendChild(panel);panel.appendChild(header);panel.appendChild(body);
+    title.id='inkSuccessTitle';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','inkSuccessTitle');box.setAttribute('aria-describedby','successInfoGrid');box.setAttribute('tabindex','-1');
+    wrap.setAttribute('aria-hidden','true');
+    wrap.innerHTML='<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ink-halo" cx="50" cy="50" r="48"/><circle class="ink-seal-fill" cx="50" cy="50" r="41"/><circle class="ink-ring" cx="50" cy="50" r="40" pathLength="100"/><path class="ink-tick" d="M34 50l12 12 22-27" pathLength="100"/></svg>';
+    closeBtn.hidden=true;closeBtn.setAttribute('tabindex','-1');closeBtn.setAttribute('aria-hidden','true');
+    var footer=make('div','ink-autoclose');footer.appendChild(make('span','','กลับหน้าบันทึกเวลาอัตโนมัติ'));
+    var track=make('div','ink-autoclose-track'),fill=make('div','ink-autoclose-fill');track.setAttribute('aria-hidden','true');track.appendChild(fill);footer.appendChild(track);body.appendChild(footer);
+    var original=window.showSuccess;
+    if(typeof original!=='function')return;
+    var closeTimer=null,fadeTimer=null,generation=0,returnFocus=null,wasOpen=false;
+    function clearTimers(){
+      if(closeTimer!==null){clearTimeout(closeTimer);closeTimer=null;}
+      if(fadeTimer!==null){clearTimeout(fadeTimer);fadeTimer=null;}
+    }
+    function restoreFocus(){
+      var target=returnFocus;returnFocus=null;
+      if(target&&target.isConnected&&typeof target.focus==='function'){try{target.focus({preventScroll:true});}catch(e){}}
+    }
+    function syncOverlay(){
+      var isOpen=overlay.classList.contains('active');
+      document.documentElement.classList.toggle('ink-success-open',isOpen);
+      document.body.classList.toggle('ink-success-open',isOpen);
+      overlay.setAttribute('aria-hidden',isOpen?'false':'true');
+      if(!isOpen){
+        clearTimers();
+        if(overlay.classList.contains('ink-success-motion'))overlay.classList.remove('ink-success-motion');
+        if(overlay.classList.contains('ink-success-closing'))overlay.classList.remove('ink-success-closing');
+        if(wasOpen)restoreFocus();
+      }
+      wasOpen=isOpen;
+    }
+    function finishClose(token){
+      if(token!==generation||!overlay.classList.contains('active'))return;
+      clearTimers();
+      // Delegate to the original close handler so its scroll and overlay cleanup are preserved.
+      if(typeof closeBtn.onclick==='function')closeBtn.onclick.call(closeBtn);
+      else{overlay.classList.remove('active');document.documentElement.style.overflow='';document.body.style.overflow='';}
+      syncOverlay();
+    }
+    function beginClose(token){
+      if(token!==generation||!overlay.classList.contains('active'))return;
+      closeTimer=null;overlay.classList.add('ink-success-closing');
+      var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(reduced)finishClose(token);
+      else fadeTimer=setTimeout(function(){finishClose(token);},200);
+    }
+    // The existing verified-save handler calls showSuccess. No extra server request or optimistic success.
+    window.showSuccess=function(data){
+      clearTimers();var token=++generation;
+      var prior=document.activeElement;
+      if(prior&&!box.contains(prior))returnFocus=prior;
+      var result=original.apply(this,arguments);
+      if(!overlay.classList.contains('active'))return result;
+      title.textContent=data.isOut?'ลงเวลาเลิกงานสำเร็จ':'ลงเวลาเข้างานสำเร็จ';
+      byId('successSubtitle').textContent='';
+      var grid=byId('successInfoGrid');grid.textContent='';
+      var time=make('div','ink-success-time');
+      time.appendChild(make('div','ink-success-mode','เวลาที่บันทึก'));
+      time.appendChild(make('div','ink-success-clock',String(data.checkInTime==null?'—':data.checkInTime)));
+      time.appendChild(make('div','ink-success-date',formatDate(data.dateDisp)));
+      grid.appendChild(time);
+      var details=make('div','ink-success-details'),nameRow=make('div','ink-success-row'),gpsRow=make('div','ink-success-row');
+      nameRow.appendChild(make('span','','ชื่อ–นามสกุล'));nameRow.appendChild(make('span','ink-success-value',String(data.firstName||'')+' '+String(data.lastName||'')));
+      var gpsLabel=make('span','ink-success-gps');gpsLabel.appendChild(make('span','ink-success-dot'));gpsLabel.appendChild(document.createTextNode('GPS อยู่ในพื้นที่'));gpsRow.appendChild(gpsLabel);
+      var ds=data.dist==null?'—':String(data.dist),ac=data.acc==null?'—':String(data.acc);
+      gpsRow.appendChild(make('span','ink-success-value',ds+' ม. · ±'+ac+' ม.'));
+      details.appendChild(nameRow);details.appendChild(gpsRow);grid.appendChild(details);
+      // Restart the one-shot draw and countdown even if a new verified result replaces an open one.
+      overlay.classList.remove('ink-success-closing','ink-success-motion');void overlay.offsetWidth;overlay.classList.add('ink-success-motion');
+      syncOverlay();
+      try{box.focus({preventScroll:true});}catch(e){}
+      // Preserve manual dismissal (backdrop/keyboard) without requiring acknowledgement.
+      var originalBackdrop=overlay.onclick;
+      overlay.onclick=function(e){if(typeof originalBackdrop==='function')originalBackdrop.call(this,e);syncOverlay();};
+      closeTimer=setTimeout(function(){beginClose(token);},5000);
+      return result;
+    };
+    syncOverlay();if(window.MutationObserver)new MutationObserver(syncOverlay).observe(overlay,{attributes:true,attributeFilter:['class']});
+    overlay.addEventListener('keydown',function(e){
+      if(!overlay.classList.contains('active'))return;
+      if(e.key==='Tab'){e.preventDefault();box.focus();}
+      if(e.key==='Escape'){e.preventDefault();finishClose(generation);}
+    });
+  }
+  function init(){initLayout();initSuccess();}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+</script>
 </body>
 </html>
