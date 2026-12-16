@@ -31,7 +31,7 @@
 <script id="release-cache-refresh-v67">
 (function(){
   'use strict';
-  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-20261216';
+  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-themefix-20261216';
   try{
     if(localStorage.getItem('wwt_release_version')!==VERSION){
       localStorage.setItem('wwt_release_version',VERSION);
@@ -54,7 +54,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/><script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script>
 <style id="critical-no-flash-v59">
 /* v6.2 STABLE UI • v5.9 HARD GATE: hide the entire application before any legacy CSS can paint.
-   The loading screen is drawn by the <html> element itself, so it exists before <body class="ink-copper">. */
+   The loading screen is drawn by the <html> element itself, so it exists before <body>. */
 html.app-booting{
   background:#eef0f4!important;
   overflow:hidden!important;
@@ -1134,8 +1134,8 @@ body.bal-ui #submitBtn.gps-pending{opacity:.82!important;filter:saturate(.9)!imp
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 </head>
-<body>
-
+<body class="ink-copper">
+<script id="ink-theme-bootstrap-v2">document.body.classList.add('ink-copper');</script>
 <script>
 (function(){[32,20,50,16,42,24,18,46,30,22,12,55,34,26,44,14].forEach(function(s){var b=document.createElement('div');b.className='bubble';b.style.cssText='width:'+s+'px;height:'+s+'px;left:'+(Math.random()*95)+'%;animation-duration:'+(7+Math.random()*12)+'s;animation-delay:'+(Math.random()*12)+'s;bottom:-80px;';document.body.appendChild(b);});})();
 </script>
@@ -7090,7 +7090,10 @@ html body.bal-ui.ink-copper button,html body.bal-ui.ink-copper input,html body.b
 html body.bal-ui.ink-copper::before,html body.bal-ui.ink-copper::after,html body.bal-ui.ink-copper .neo-topbar{display:none!important}
 html body.bal-ui.ink-copper #mainCard{width:100%!important;max-width:540px!important;margin:0 auto!important;background:#f7f5f2!important;border:1px solid #e2ddd5!important;border-radius:24px!important;box-shadow:0 6px 22px #30353c0b!important;overflow:visible!important}
 html body.bal-ui.ink-copper #mainCard .card-header{position:relative!important;display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;grid-template-rows:auto auto!important;column-gap:11px!important;row-gap:0!important;align-items:center!important;padding:18px 16px 15px!important;text-align:left!important;background:transparent!important;min-height:0!important}
-html body.bal-ui.ink-copper .ink-header-icon{grid-column:1;grid-row:1/3;display:grid;place-items:center;width:42px;height:42px;background:#eae8e4;border-radius:12px;color:#30353c}
+/* Safe fallbacks: never render an unstyled duplicate heading or a full-size SVG if theme activation is delayed. */
+#inkHeaderTitle,.ink-header-icon{display:none!important}
+.ink-header-icon svg{width:21px!important;height:21px!important;max-width:21px!important;max-height:21px!important}
+html body.bal-ui.ink-copper .ink-header-icon{grid-column:1;grid-row:1/3;display:grid!important;place-items:center;width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;background:#eae8e4;border-radius:12px;color:#30353c}
 html body.bal-ui.ink-copper .ink-header-icon svg{width:21px;height:21px;stroke:currentColor}
 html body.bal-ui.ink-copper #mainCard .card-header h1,html body.bal-ui.ink-copper #inkHeaderTitle{grid-column:2;grid-row:1;color:#272b30!important;font-size:21px!important;line-height:1.25!important;font-weight:700!important;margin:0!important;letter-spacing:0!important}
 html body.bal-ui.ink-copper #inkHeaderTitle{display:none}
@@ -7129,7 +7132,7 @@ html body.bal-ui.ink-copper #gpsBar #gpsDist{grid-column:1/-1!important;grid-row
 html body.bal-ui.ink-copper #gpsBar #gpsDist:empty{display:none!important}
 html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready{grid-template-rows:auto auto!important}
 html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready #gpsDist{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important}
-html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready::before{content:""!important;position:absolute!important;top:8px!important;left:7px!important;right:7px!important;height:25px!important;border:1px solid var(--status-border)!important;border-radius:12px!important;background:var(--status-bg)!important;z-index:0;pointer-events:none!important}
+html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready::before{content:""!important;display:block!important;width:auto!important;position:absolute!important;top:8px!important;left:7px!important;right:7px!important;height:25px!important;border:1px solid var(--status-border)!important;border-radius:12px!important;background:var(--status-bg)!important;z-index:0;pointer-events:none!important}
 html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready #gpsMsg,html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready .gps-dot{position:relative!important;z-index:1!important}
 html body.bal-ui.ink-copper #inkGpsMetrics{display:none}
 html body.bal-ui.ink-copper #gpsBar.ink-metrics-ready #inkGpsMetrics{display:flex!important;grid-column:1/-1;grid-row:2;flex-direction:column;align-items:center;gap:7px;padding:10px 0 2px;min-width:0}
@@ -7267,9 +7270,9 @@ html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOve
   'use strict';
   var byId=function(id){return document.getElementById(id);};
   var make=function(tag,cls,txt){var el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
-  var clockSvg='<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
-  var personSvg='<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.7"/><path d="M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1z"/></svg>';
-  var cameraSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="4"/></svg>';
+  var clockSvg='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  var personSvg='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.7"/><path d="M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1z"/></svg>';
+  var cameraSvg='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="4"/></svg>';
   function formatDate(input){
     var str=String(input==null?'':input);
     var m=str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -7422,7 +7425,7 @@ html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOve
       if(e.key==='Escape'){e.preventDefault();finishClose(generation);}
     });
   }
-  function init(){initLayout();initSuccess();}
+  function init(){document.body.classList.add('bal-ui','ink-copper');initLayout();initSuccess();}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 
