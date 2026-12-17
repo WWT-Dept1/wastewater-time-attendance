@@ -31,7 +31,7 @@
 <script id="release-cache-refresh-v67">
 (function(){
   'use strict';
-  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-themefix-20261216-ivory-gps40';
+  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-themefix-20261217-sage-apricot-receipt';
   try{
     if(localStorage.getItem('wwt_release_version')!==VERSION){
       localStorage.setItem('wwt_release_version',VERSION);
@@ -1141,9 +1141,13 @@ body.bal-ui #submitBtn.gps-pending{opacity:.82!important;filter:saturate(.9)!imp
 </script>
 
 <div id="toast"></div>
-<div class="loading-overlay" id="loadingOverlay">
-  <div class="loading-spinner"></div>
-  <div class="loading-text" id="loadingText">กำลังบันทึกข้อมูล...</div>
+<div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite">
+  <div class="loading-card">
+    <div class="shift-orbit" aria-hidden="true"><svg viewBox="0 0 104 104"><circle class="orbit-track" cx="52" cy="52" r="46"/><circle class="orbit-core" cx="52" cy="52" r="32"/><g class="orbit-slide"><path d="M52 6 A46 46 0 0 1 98 52"/></g><g class="orbit-receipt"><path d="M40 35h17l8 8v26H40z M57 35v9h8 M46 51h13 M46 58h13 M46 65h8"/></g></svg></div>
+    <div class="loading-text" id="loadingText">กำลังบันทึกข้อมูล...</div>
+    <div class="loading-subtext">กรุณารอสักครู่</div>
+    <div class="shift-wait" aria-hidden="true"><span></span></div>
+  </div>
 </div>
 
 <div class="pin-overlay" id="pinModal">
@@ -2907,7 +2911,7 @@ function handleSubmit(){
       auditIfIdentified_('DEVICE_ID_NOT_READY','หยุดก่อนส่ง saveRecord','deviceReady='+deviceReady+' idLen='+(currentDeviceId?String(currentDeviceId).length:0));
       return;
     }
-    showLoading(true, currentCheckType===TYPE_OUT ? 'กำลังอัปโหลดและบันทึกเลิกงาน...' : 'กำลังอัปโหลดและบันทึกเข้างาน...');
+    showLoading(true, currentCheckType===TYPE_OUT ? 'กำลังบันทึกเลิกงาน' : 'กำลังบันทึกเข้างาน');
 
     var payload = {
       firstName     : fn,
@@ -6081,16 +6085,12 @@ body.bal-ui #nsAddForm{display:none!important;}
     var typeText = isOut ? 'เลิกงาน' : 'เข้างาน';
     var typeClass = isOut ? 'out' : 'in';
     var gpsCls = gpsWarn(data.acc) ? ' warn' : '';
-    return ''+
-      '<div class="confirm-mini-grid">'+
-        '<div class="confirm-mini-card full"><div class="confirm-k">ชื่อพนักงาน</div><div class="confirm-v">'+esc(data.firstName+' '+data.lastName)+'</div></div>'+
-        '<div class="confirm-mini-card"><div class="confirm-k">ประเภท</div><div class="confirm-v"><span class="confirm-pill '+typeClass+'"><span class="confirm-dot"></span>'+typeText+'</span></div></div>'+
-        '<div class="confirm-mini-card"><div class="confirm-k">เวลา</div><div class="confirm-v">'+esc(data.checkInTime)+'</div></div>'+
-        '<div class="confirm-mini-card"><div class="confirm-k">วันที่</div><div class="confirm-v small">'+esc(data.dateDisp)+'</div></div>'+
-        '<div class="confirm-mini-card"><div class="confirm-k">ระยะห่าง</div><div class="confirm-v">'+esc(String(data.dist))+' ม.</div></div>'+
-        '<div class="confirm-mini-card"><div class="confirm-k">GPS</div><div class="confirm-v"><span class="confirm-chip'+gpsCls+'">±'+esc(String(data.acc))+'m</span></div></div>'+
-        '<div class="confirm-mini-card"><div class="confirm-k">รูปภาพ</div><div class="confirm-v small">'+esc(String(data.origKB))+' → '+esc(String(data.compKB))+' KB</div></div>'+
-      '</div>';
+    return '<div class="shift-time"><div class="shift-time-label">เวลา'+typeText+'</div><div class="shift-time-clock">'+esc(data.checkInTime)+'</div><div class="shift-date">'+esc(data.dateDisp)+'</div></div>'+
+      '<div class="shift-details">'+
+      '<div class="shift-detail"><span>ชื่อ–นามสกุล</span><strong>'+esc(data.firstName+' '+data.lastName)+'</strong></div>'+
+      '<div class="shift-detail"><span>ระยะห่าง</span><strong>'+esc(String(data.dist))+' ม.</strong></div>'+
+      '<div class="shift-detail"><span>ความแม่นยำ GPS</span><strong class="shift-gps'+gpsCls+'">±'+esc(String(data.acc))+' ม.</strong></div>'+
+      '<div class="shift-detail"><span>ขนาดภาพก่อน/หลัง</span><strong>'+esc(String(data.origKB))+' / '+esc(String(data.compKB))+' KB</strong></div></div>';
   }
 
   window.showConfirm = function(data,onYes){
@@ -6105,9 +6105,10 @@ body.bal-ui #nsAddForm{display:none!important;}
     var sub = header ? header.querySelector('.modal-subtitle') : null;
     var box = ov.querySelector('.modal-box');
 
+    ov.classList.toggle('mode-out', isOut);
     if(header) header.classList.toggle('mode-out', isOut);
     if(title) title.textContent = isOut ? 'ยืนยันเลิกงาน' : 'ยืนยันเข้างาน';
-    if(sub) sub.textContent = 'ตรวจสอบข้อมูลแบบย่อก่อนบันทึก';
+    if(sub) sub.textContent = 'ตรวจสอบข้อมูลก่อนบันทึก';
     if(grid) grid.innerHTML = buildMiniConfirm(data,isOut);
     if(ok){
       ok.textContent = isOut ? 'ยืนยันเลิกงาน' : 'ยืนยันเข้างาน';
@@ -7077,57 +7078,57 @@ html body.bal-ui #gpsBar.signal-none #gpsMsg{color:#ac4d45!important;}
 </style>
 
 <style id="ink-copper-approved-v1">
-/* Approved Ink & Copper / Control Desk. Presentation-only; existing workflow and IDs retained. */
-html{background:#f0eeeb!important}
-html.app-booting,html.app-booting::before{background:#f0eeeb!important;color:#30353c!important}
+/* Approved Mist Sage palette. Presentation-only; existing workflow and IDs retained. */
+html{background:#f2f5f2!important}
+html.app-booting,html.app-booting::before{background:#f2f5f2!important;color:#3f4b44!important}
 html body.bal-ui.ink-copper{
- --ink:#30353c;--paper:#f7f5f2;--muted-ink:#6d6963;--ink-line:#e2ddd5;--ink-soft:#eae8e4;--copper:#995831;--copper-soft:#f4e7d9;
- --text:#272b30;--tm:#30353c;--tl:#6d6963;--muted:#6d6963;--ac:#995831;--ag:#30353c;--wl:#30353c;
- color:#272b30!important;background:#f0eeeb!important;
+ --ink:#3f4b44;--paper:#fcfdfb;--muted-ink:#6b7970;--ink-line:#e0e7de;--ink-soft:#eaf0e8;--copper:#587568;--copper-soft:#dfebdf;
+ --text:#3f4b44;--tm:#3f4b44;--tl:#6b7970;--muted:#6b7970;--ac:#587568;--ag:#3f4b44;--wl:#3f4b44;
+ color:#3f4b44!important;background:#f2f5f2!important;
  padding:12px 12px calc(84px + env(safe-area-inset-bottom))!important;
  font-family:'Noto Sans Thai','Prompt',system-ui,sans-serif!important;
 }
 html body.bal-ui.ink-copper button,html body.bal-ui.ink-copper input,html body.bal-ui.ink-copper select,html body.bal-ui.ink-copper textarea{font-family:'Noto Sans Thai','Prompt',system-ui,sans-serif!important}
 html body.bal-ui.ink-copper::before,html body.bal-ui.ink-copper::after,html body.bal-ui.ink-copper .neo-topbar{display:none!important}
-html body.bal-ui.ink-copper #mainCard{width:100%!important;max-width:540px!important;margin:0 auto!important;background:#f7f5f2!important;border:1px solid #e2ddd5!important;border-radius:24px!important;box-shadow:0 6px 22px #30353c0b!important;overflow:visible!important}
+html body.bal-ui.ink-copper #mainCard{width:100%!important;max-width:540px!important;margin:0 auto!important;background:#fcfdfb!important;border:1px solid #e0e7de!important;border-radius:24px!important;box-shadow:0 6px 22px #3f4b440b!important;overflow:visible!important}
 html body.bal-ui.ink-copper #mainCard .card-header{position:relative!important;display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;grid-template-rows:auto auto!important;column-gap:11px!important;row-gap:0!important;align-items:center!important;padding:18px 16px 15px!important;text-align:left!important;background:transparent!important;min-height:0!important}
 /* Safe fallbacks: never render an unstyled duplicate heading or a full-size SVG if theme activation is delayed. */
 #inkHeaderTitle,.ink-header-icon{display:none!important}
 .ink-header-icon svg{width:21px!important;height:21px!important;max-width:21px!important;max-height:21px!important}
-html body.bal-ui.ink-copper .ink-header-icon{grid-column:1;grid-row:1/3;display:grid!important;place-items:center;width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;background:#eae8e4;border-radius:12px;color:#30353c}
+html body.bal-ui.ink-copper .ink-header-icon{grid-column:1;grid-row:1/3;display:grid!important;place-items:center;width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;background:#eaf0e8;border-radius:12px;color:#587568}
 html body.bal-ui.ink-copper .ink-header-icon svg{width:21px;height:21px;stroke:currentColor}
-html body.bal-ui.ink-copper #mainCard .card-header h1,html body.bal-ui.ink-copper #inkHeaderTitle{grid-column:2;grid-row:1;color:#272b30!important;font-size:21px!important;line-height:1.25!important;font-weight:700!important;margin:0!important;letter-spacing:0!important}
+html body.bal-ui.ink-copper #mainCard .card-header h1,html body.bal-ui.ink-copper #inkHeaderTitle{grid-column:2;grid-row:1;color:#3f4b44!important;font-size:21px!important;line-height:1.25!important;font-weight:700!important;margin:0!important;letter-spacing:0!important}
 html body.bal-ui.ink-copper #inkHeaderTitle{display:none}
 html body.bal-ui.ink-copper.ink-checkin #inkHeaderTitle{display:block!important}
 html body.bal-ui.ink-copper.ink-checkin #pageTitle{display:none!important}
-html body.bal-ui.ink-copper #mainCard .dept-badge{grid-column:2;grid-row:2;display:block!important;background:none!important;border:0!important;box-shadow:none!important;font-size:11px!important;font-weight:400!important;line-height:1.4!important;letter-spacing:0!important;color:#6d6963!important;padding:0!important;margin:0!important}
+html body.bal-ui.ink-copper #mainCard .dept-badge{grid-column:2;grid-row:2;display:block!important;background:none!important;border:0!important;box-shadow:none!important;font-size:11px!important;font-weight:400!important;line-height:1.4!important;letter-spacing:0!important;color:#6b7970!important;padding:0!important;margin:0!important}
 html body.bal-ui.ink-copper #mainCard .dept-badge svg,html body.bal-ui.ink-copper #pageSubtitle,html body.bal-ui.ink-copper #mainCard .mode-pill{display:none!important}
 html body.bal-ui.ink-copper #checkinPage .ink-mode-group{padding:0 16px 15px}
-html body.bal-ui.ink-copper #checkinPage .neo-mini-kicker,html body.bal-ui.ink-copper #checkinPage .ink-form-heading{color:#272b30!important;font-size:12px!important;font-weight:700!important;letter-spacing:0!important;margin:0 0 7px!important;text-transform:none!important}
-html body.bal-ui.ink-copper #checkTypeToggle{box-sizing:border-box!important;width:100%!important;max-width:none!important;min-height:54px!important;display:grid!important;grid-template-columns:1fr 1fr!important;gap:4px!important;padding:4px!important;margin:0!important;border:1px solid #e2ddd5!important;background:#edebe7!important;border-radius:15px!important;box-shadow:none!important}
-html body.bal-ui.ink-copper #checkTypeToggle .ct-btn[data-type]{position:relative!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:9px!important;min-height:44px!important;height:auto!important;padding:7px 4px!important;background:transparent!important;border:1px solid transparent!important;border-radius:11px!important;box-shadow:none!important;font-size:14px!important;line-height:1.3!important;font-weight:600!important;color:#6d6963!important}
-html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type="เข้า"]{background:#e0ddd8!important;border-color:#d5d1cb!important;color:#30353c!important}
-html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type="ออก"]{background:#f4e7d9!important;border-color:#e7cfbb!important;color:#995831!important}
+html body.bal-ui.ink-copper #checkinPage .neo-mini-kicker,html body.bal-ui.ink-copper #checkinPage .ink-form-heading{color:#3f4b44!important;font-size:12px!important;font-weight:700!important;letter-spacing:0!important;margin:0 0 7px!important;text-transform:none!important}
+html body.bal-ui.ink-copper #checkTypeToggle{box-sizing:border-box!important;width:100%!important;max-width:none!important;min-height:54px!important;display:grid!important;grid-template-columns:1fr 1fr!important;gap:4px!important;padding:4px!important;margin:0!important;border:1px solid #e0e7de!important;background:#eaf0e8!important;border-radius:15px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn[data-type]{position:relative!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:9px!important;min-height:44px!important;height:auto!important;padding:7px 4px!important;background:transparent!important;border:1px solid transparent!important;border-radius:11px!important;box-shadow:none!important;font-size:14px!important;line-height:1.3!important;font-weight:600!important;color:#6b7970!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type="เข้า"]{background:#dfebdf!important;border-color:#d8e4d6!important;color:#587568!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type="ออก"]{background:#dfebdf!important;border-color:#d8e4d6!important;color:#587568!important}
 html body.bal-ui.ink-copper #checkTypeToggle .ct-btn svg{width:19px!important;height:19px!important;color:inherit!important;opacity:1!important}
 html body.bal-ui.ink-copper #checkTypeToggle .ct-caption,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn::before,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn::after{display:none!important;content:none!important}
 /* Ivory time and GPS motion. Original GPS state text and retry handlers stay intact. */
 html body.bal-ui.ink-copper #checkinPage .neo-hero{display:grid!important;grid-template-columns:minmax(0,1.37fr) minmax(0,1fr)!important;align-items:stretch!important;gap:9px!important;padding:0 16px 16px!important;min-width:0!important}
 html body.bal-ui.ink-copper #checkinPage .neo-hero>div{min-width:0!important}
-html body.bal-ui.ink-copper #checkinPage .live-clock-wrap{box-sizing:border-box!important;width:100%!important;min-height:146px!important;height:100%!important;max-height:none!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:12px!important;padding:13px 12px!important;margin:0!important;overflow:visible!important;contain:none!important;border:1px solid #e2d9cf!important;border-radius:15px!important;background:#fffdf9!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #checkinPage .live-clock-wrap{box-sizing:border-box!important;width:100%!important;min-height:146px!important;height:100%!important;max-height:none!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:12px!important;padding:13px 12px!important;margin:0!important;overflow:visible!important;contain:none!important;border:1px solid #e0e7de!important;border-radius:15px!important;background:#ffffff!important;box-shadow:none!important}
 html body.bal-ui.ink-copper #checkinPage .live-clock-wrap::before,html body.bal-ui.ink-copper #checkinPage .live-clock-wrap::after{display:none!important;content:none!important}
-html body.bal-ui.ink-copper #checkinPage .live-label{font-size:11px!important;text-transform:none!important;letter-spacing:0!important;color:#6d6963!important;text-align:left!important}
-html body.bal-ui.ink-copper #liveClock{display:flex!important;align-items:baseline!important;justify-content:flex-start!important;gap:3px!important;font-family:'Noto Sans Thai','Prompt',system-ui,sans-serif!important;font-size:clamp(29px,10.1vw,43px)!important;line-height:1.12!important;letter-spacing:-1px!important;font-weight:700!important;color:#30353c!important;text-align:left!important;white-space:nowrap!important;min-width:0!important;width:100%!important;max-width:100%!important;margin:5px 0 0!important;font-variant-numeric:tabular-nums!important;text-shadow:none!important}
-html body.bal-ui.ink-copper #liveClock .ink-clock-main{font-size:inherit!important;font-weight:700!important;line-height:inherit!important;color:#30353c!important;letter-spacing:-1px!important;flex:none!important}
-html body.bal-ui.ink-copper #liveClock .ink-clock-sec{font-size:.46em!important;font-weight:700!important;line-height:1!important;color:#995831!important;letter-spacing:-.25px!important;flex:none!important}
-html body.bal-ui.ink-copper #liveDate{box-sizing:border-box!important;width:100%!important;padding:10px 0 0!important;margin:0!important;border-top:1px solid #e9e1d7!important;font-size:10.5px!important;font-weight:400!important;color:#6d6963!important;height:auto!important;min-height:0!important;max-height:none!important;line-height:1.45!important;text-align:left!important;white-space:normal!important;overflow:visible!important;word-break:normal!important}
+html body.bal-ui.ink-copper #checkinPage .live-label{font-size:11px!important;text-transform:none!important;letter-spacing:0!important;color:#6b7970!important;text-align:left!important}
+html body.bal-ui.ink-copper #liveClock{display:flex!important;align-items:baseline!important;justify-content:flex-start!important;gap:3px!important;font-family:'Noto Sans Thai','Prompt',system-ui,sans-serif!important;font-size:clamp(29px,10.1vw,43px)!important;line-height:1.12!important;letter-spacing:-1px!important;font-weight:700!important;color:#3f4b44!important;text-align:left!important;white-space:nowrap!important;min-width:0!important;width:100%!important;max-width:100%!important;margin:5px 0 0!important;font-variant-numeric:tabular-nums!important;text-shadow:none!important}
+html body.bal-ui.ink-copper #liveClock .ink-clock-main{font-size:inherit!important;font-weight:700!important;line-height:inherit!important;color:#3f4b44!important;letter-spacing:-1px!important;flex:none!important}
+html body.bal-ui.ink-copper #liveClock .ink-clock-sec{font-size:.46em!important;font-weight:700!important;line-height:1!important;color:#587568!important;letter-spacing:-.25px!important;flex:none!important}
+html body.bal-ui.ink-copper #liveDate{box-sizing:border-box!important;width:100%!important;padding:10px 0 0!important;margin:0!important;border-top:1px solid #e0e7de!important;font-size:10.5px!important;font-weight:400!important;color:#6b7970!important;height:auto!important;min-height:0!important;max-height:none!important;line-height:1.45!important;text-align:left!important;white-space:normal!important;overflow:visible!important;word-break:normal!important}
 html body.bal-ui.ink-copper #checkinPage .neo-side{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;min-width:0!important;height:auto!important;min-height:0!important;max-height:none!important}
-html body.bal-ui.ink-copper #gpsBar{--status:#9e6939;--status-bg:#f8efe3;--status-border:#e9d9c7;box-sizing:border-box!important;position:relative!important;display:grid!important;grid-template-columns:10px minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-content:center!important;align-items:center!important;gap:7px 5px!important;flex:1 1 auto!important;padding:11px 9px!important;min-width:0!important;width:100%!important;height:auto!important;min-height:146px!important;max-height:none!important;overflow:visible!important;contain:none!important;background:#fff!important;border:1px solid #e2ddd5!important;border-radius:15px!important;box-shadow:none!important;color:var(--status)!important}
+html body.bal-ui.ink-copper #gpsBar{--status:#9e6939;--status-bg:#f8efe3;--status-border:#e9d9c7;box-sizing:border-box!important;position:relative!important;display:grid!important;grid-template-columns:10px minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-content:center!important;align-items:center!important;gap:7px 5px!important;flex:1 1 auto!important;padding:11px 9px!important;min-width:0!important;width:100%!important;height:auto!important;min-height:146px!important;max-height:none!important;overflow:visible!important;contain:none!important;background:#fff!important;border:1px solid #e0e7de!important;border-radius:15px!important;box-shadow:none!important;color:var(--status)!important}
 html body.bal-ui.ink-copper #gpsBar.signal-good{--status:#237655;--status-bg:#e7f1e9;--status-border:#d3e8db}
 html body.bal-ui.ink-copper #gpsBar.signal-none,html body.bal-ui.ink-copper #gpsBar.mock,html body.bal-ui.ink-copper #gpsBar.fail{--status:#a73d40;--status-bg:#f8e9e7;--status-border:#eed4d0}
 html body.bal-ui.ink-copper #gpsBar .gps-dot{width:7px!important;height:7px!important;min-width:7px!important;max-width:7px!important;border-radius:50%!important;background:var(--status)!important;box-shadow:none!important;animation:none!important}
 html body.bal-ui.ink-copper #gpsBar .gps-dot::before,html body.bal-ui.ink-copper #gpsBar .gps-dot::after,html body.bal-ui.ink-copper #gpsBar::before,html body.bal-ui.ink-copper #gpsBar::after{display:none!important;content:none!important}
 html body.bal-ui.ink-copper #gpsBar #gpsMsg{grid-column:2!important;grid-row:1!important;min-width:0!important;font-size:11px!important;line-height:1.4!important;white-space:normal!important;overflow-wrap:anywhere!important;color:var(--status)!important}
-html body.bal-ui.ink-copper #gpsBar #gpsDist{grid-column:1/-1!important;grid-row:2!important;min-width:0!important;font-size:10px!important;line-height:1.5!important;white-space:normal!important;overflow-wrap:anywhere!important;color:#6d6963!important}
+html body.bal-ui.ink-copper #gpsBar #gpsDist{grid-column:1/-1!important;grid-row:2!important;min-width:0!important;font-size:10px!important;line-height:1.5!important;white-space:normal!important;overflow-wrap:anywhere!important;color:#6b7970!important}
 html body.bal-ui.ink-copper #gpsBar #gpsDist:empty{display:none!important}
 html body.bal-ui.ink-copper #gpsBar[data-ink-gps]{display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:5px!important;text-align:center!important}
 html body.bal-ui.ink-copper #gpsBar[data-ink-gps] .gps-dot{display:none!important}
@@ -7145,65 +7146,65 @@ html body.bal-ui.ink-copper #gpsBar[data-ink-gps="ready"] .ink-gps-pulse{transfo
 @keyframes inkGpsPulse{0%{transform:scale(.90);opacity:.68}100%{transform:scale(1.12);opacity:0}}
 @media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper #inkGpsVisual *{animation:none!important}}
 html body.bal-ui.ink-copper #inkGpsStatus{width:100%!important;color:var(--status)!important;font-size:12px!important;font-weight:700!important;line-height:1.3!important;overflow-wrap:anywhere!important;text-align:center!important}
-html body.bal-ui.ink-copper #inkGpsDistance{width:100%!important;color:#6d6963!important;font-size:10px!important;line-height:1.35!important;overflow-wrap:anywhere!important;text-align:center!important}
+html body.bal-ui.ink-copper #inkGpsDistance{width:100%!important;color:#6b7970!important;font-size:10px!important;line-height:1.35!important;overflow-wrap:anywhere!important;text-align:center!important}
 html body.bal-ui.ink-copper #inkGpsDistance:empty{display:none!important}
-html body.bal-ui.ink-copper #btnRetryGps.show{display:block!important;width:100%!important;max-width:100%!important;background:#fff!important;color:#995831!important;border:1px solid #e2ddd5!important;border-radius:10px!important;box-shadow:none!important;min-height:44px!important;height:auto!important;padding:8px 6px!important;line-height:1.3!important;white-space:normal!important;font-size:11px!important}
+html body.bal-ui.ink-copper #btnRetryGps.show{display:block!important;width:100%!important;max-width:100%!important;background:#fff!important;color:#587568!important;border:1px solid #e0e7de!important;border-radius:10px!important;box-shadow:none!important;min-height:44px!important;height:auto!important;padding:8px 6px!important;line-height:1.3!important;white-space:normal!important;font-size:11px!important}
 html body.bal-ui.ink-copper #btnRetryGps:not(.show){display:none!important}
 html body.bal-ui.ink-copper .form-body{padding:0 16px 16px!important}
 html body.bal-ui.ink-copper #checkinPage .field-group.ink-field{background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;margin:0 0 10px!important;border-radius:0!important;min-height:0!important}
 html body.bal-ui.ink-copper #checkinPage .field-group.ink-field>label{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
-html body.bal-ui.ink-copper #nsTrigger{display:flex!important;align-items:center!important;min-height:70px!important;padding:10px 11px!important;gap:11px!important;background:#fff!important;border:1px solid #e2ddd5!important;border-radius:15px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #nsTrigger{display:flex!important;align-items:center!important;min-height:70px!important;padding:10px 11px!important;gap:11px!important;background:#fff!important;border:1px solid #e0e7de!important;border-radius:15px!important;box-shadow:none!important}
 html body.bal-ui.ink-copper #nsTrigger.required-miss{border-color:#bd464a!important;box-shadow:0 0 0 2px #bd464a22!important}
-html body.bal-ui.ink-copper #nsAvatar{width:42px!important;height:42px!important;min-width:42px!important;background:#eae8e4!important;color:#30353c!important;box-shadow:none!important;border-radius:10px!important;font-size:15px!important}
-html body.bal-ui.ink-copper #nsAvatar svg{width:21px;height:21px;stroke:#30353c}
-html body.bal-ui.ink-copper #nsTrigger .ns-sublabel{font-size:12px!important;color:#272b30!important;font-weight:700!important;line-height:1.4!important}
-html body.bal-ui.ink-copper #nsTriggerText{font-size:14px!important;color:#272b30!important;line-height:1.4!important;font-weight:600!important;white-space:normal!important;overflow-wrap:anywhere!important}
-html body.bal-ui.ink-copper #nsTriggerText.placeholder{font-size:11px!important;font-weight:400!important;color:#6d6963!important}
-html body.bal-ui.ink-copper #nsTrigger .ns-arrow{color:#30353c!important;width:15px!important;height:15px!important}
-html body.bal-ui.ink-copper #nsPanel{background:#fbfaf8!important}
+html body.bal-ui.ink-copper #nsAvatar{width:42px!important;height:42px!important;min-width:42px!important;background:#eaf0e8!important;color:#587568!important;box-shadow:none!important;border-radius:10px!important;font-size:15px!important}
+html body.bal-ui.ink-copper #nsAvatar svg{width:21px;height:21px;stroke:#587568}
+html body.bal-ui.ink-copper #nsTrigger .ns-sublabel{font-size:12px!important;color:#3f4b44!important;font-weight:700!important;line-height:1.4!important}
+html body.bal-ui.ink-copper #nsTriggerText{font-size:14px!important;color:#3f4b44!important;line-height:1.4!important;font-weight:600!important;white-space:normal!important;overflow-wrap:anywhere!important}
+html body.bal-ui.ink-copper #nsTriggerText.placeholder{font-size:11px!important;font-weight:400!important;color:#6b7970!important}
+html body.bal-ui.ink-copper #nsTrigger .ns-arrow{color:#587568!important;width:15px!important;height:15px!important}
+html body.bal-ui.ink-copper #nsPanel{background:#fcfdfb!important}
 /* Whole capture pad: straight-forward native camera action, not a dropdown or nested button. */
-html body.bal-ui.ink-copper #uploadZone{position:relative!important;background:#fff!important;border:1px solid #dbc9b7!important;border-radius:14px!important;box-shadow:none!important;min-height:88px!important;height:auto!important;overflow:hidden!important}
+html body.bal-ui.ink-copper #uploadZone{position:relative!important;background:#fff!important;border:1px solid #dce7d9!important;border-radius:14px!important;box-shadow:none!important;min-height:88px!important;height:auto!important;overflow:hidden!important}
 html body.bal-ui.ink-copper #uploadZone.required-missing{border-color:#bd464a!important}
-html body.bal-ui.ink-copper #uploadPlaceholder{box-sizing:border-box!important;min-height:86px!important;max-height:none!important;height:auto!important;padding:16px 12px!important;gap:9px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;pointer-events:none!important;background:#f1e9df!important}
+html body.bal-ui.ink-copper #uploadPlaceholder{box-sizing:border-box!important;min-height:86px!important;max-height:none!important;height:auto!important;padding:16px 12px!important;gap:9px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;pointer-events:none!important;background:#f3f7f1!important}
 html body.bal-ui.ink-copper #uploadPlaceholder:not([style*="none"]){display:flex!important}
 html body.bal-ui.ink-copper #uploadPlaceholder[style*="none"]{display:none!important}
 html body.bal-ui.ink-copper #uploadPlaceholder .ink-capture-head{display:flex!important;align-items:center!important;justify-content:center!important;gap:10px!important;width:100%!important;min-width:0!important}
-html body.bal-ui.ink-copper #uploadPlaceholder svg{width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;max-width:24px!important;max-height:24px!important;box-sizing:border-box!important;background:none!important;border-radius:0!important;padding:0!important;color:#856048!important;stroke:currentColor!important;opacity:1!important;flex:none!important}
-html body.bal-ui.ink-copper #uploadPlaceholder .up-title{font-size:15px!important;font-weight:700!important;color:#694c38!important;line-height:1.4!important;margin:0!important;min-width:0!important;text-align:center!important;overflow-wrap:anywhere!important}
-html body.bal-ui.ink-copper #uploadPlaceholder .up-sub{color:#7f6a59!important;font-size:11px!important;text-align:center!important;line-height:1.4!important;margin:0!important;min-width:0!important;overflow-wrap:anywhere!important}
-html body.bal-ui.ink-copper #uploadZone:active #uploadPlaceholder{background:#eadfce!important}
-html body.bal-ui.ink-copper .ink-camera-cta{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:32px!important;padding:5px 10px!important;margin:0!important;border-radius:8px!important;background:#f4eee6!important;border:1px solid #e8dcd0!important;color:#805536!important;font-size:11px!important;line-height:1.3!important;font-weight:700!important;white-space:nowrap!important}
+html body.bal-ui.ink-copper #uploadPlaceholder svg{width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;max-width:24px!important;max-height:24px!important;box-sizing:border-box!important;background:none!important;border-radius:0!important;padding:0!important;color:#587568!important;stroke:currentColor!important;opacity:1!important;flex:none!important}
+html body.bal-ui.ink-copper #uploadPlaceholder .up-title{font-size:15px!important;font-weight:700!important;color:#587568!important;line-height:1.4!important;margin:0!important;min-width:0!important;text-align:center!important;overflow-wrap:anywhere!important}
+html body.bal-ui.ink-copper #uploadPlaceholder .up-sub{color:#6b7970!important;font-size:11px!important;text-align:center!important;line-height:1.4!important;margin:0!important;min-width:0!important;overflow-wrap:anywhere!important}
+html body.bal-ui.ink-copper #uploadZone:active #uploadPlaceholder{background:#e4efe1!important}
+html body.bal-ui.ink-copper .ink-camera-cta{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:32px!important;padding:5px 10px!important;margin:0!important;border-radius:8px!important;background:#eaf0e8!important;border:1px solid #dce7d9!important;color:#587568!important;font-size:11px!important;line-height:1.3!important;font-weight:700!important;white-space:nowrap!important}
 html body.bal-ui.ink-copper .ink-camera-cta svg{display:none!important;width:0!important;height:0!important}
 html body.bal-ui.ink-copper #imageInput{position:absolute!important;inset:0!important;z-index:10!important;width:100%!important;height:100%!important;opacity:0!important;cursor:pointer!important}
-html body.bal-ui.ink-copper #imageInput:focus-visible{outline:2px solid #995831!important}
-html body.bal-ui.ink-copper #uploadZone:focus-within{outline:2px solid #995831;outline-offset:2px}
+html body.bal-ui.ink-copper #imageInput:focus-visible{outline:2px solid #587568!important}
+html body.bal-ui.ink-copper #uploadZone:focus-within{outline:2px solid #587568;outline-offset:2px}
 html body.bal-ui.ink-copper #preview-wrap{position:relative!important;background:#fff!important;min-height:100px!important;height:auto!important;max-height:none!important;padding:12px!important;gap:4px 11px!important;grid-template-columns:78px minmax(0,1fr) 34px;grid-template-rows:auto auto auto;align-items:center!important;overflow:visible!important}
 html body.bal-ui.ink-copper #preview-wrap[style*="block"]{display:grid!important}
 html body.bal-ui.ink-copper #preview-wrap::after{display:none!important;content:none!important}
 html body.bal-ui.ink-copper #previewImg{grid-column:1;grid-row:1/4;display:block!important;width:78px!important;height:78px!important;min-height:78px!important;max-height:78px!important;object-fit:cover!important;border-radius:10px!important}
-html body.bal-ui.ink-copper .ink-preview-title{grid-column:2;grid-row:1;color:#272b30;font-size:12px;font-weight:700}
-html body.bal-ui.ink-copper #previewBadge{position:static!important;grid-column:2/4;grid-row:2;justify-self:start!important;max-width:100%!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;background:#eae8e4!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;color:#30353c!important;font-size:10px!important;padding:2px 7px!important;margin:0!important;border-radius:6px!important}
+html body.bal-ui.ink-copper .ink-preview-title{grid-column:2;grid-row:1;color:#3f4b44;font-size:12px;font-weight:700}
+html body.bal-ui.ink-copper #previewBadge{position:static!important;grid-column:2/4;grid-row:2;justify-self:start!important;max-width:100%!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;background:#eaf0e8!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;color:#3f4b44!important;font-size:10px!important;padding:2px 7px!important;margin:0!important;border-radius:6px!important}
 html body.bal-ui.ink-copper #preview-wrap.ink-photo-valid #previewBadge{color:#237655!important;background:#e6f1e8!important}
 html body.bal-ui.ink-copper #preview-wrap.ink-photo-failed #previewBadge{color:#a73d40!important;background:#f9e9e7!important}
-html body.bal-ui.ink-copper #sizeBadge{position:static!important;grid-column:2/4;grid-row:4;font-size:10px!important;background:transparent!important;color:#6d6963!important;border:0!important;box-shadow:none!important;padding:0!important;justify-self:start!important}
+html body.bal-ui.ink-copper #sizeBadge{position:static!important;grid-column:2/4;grid-row:4;font-size:10px!important;background:transparent!important;color:#6b7970!important;border:0!important;box-shadow:none!important;padding:0!important;justify-self:start!important}
 html body.bal-ui.ink-copper .ink-retake{grid-column:2/4;grid-row:3;justify-self:start;margin:0}
-html body.bal-ui.ink-copper #removeImg{position:relative!important;grid-column:3;grid-row:1;top:auto!important;right:auto!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;z-index:15!important;border:1px solid #e2ddd5!important;background:#f4f1ed!important;color:#30353c!important;border-radius:9px!important;box-shadow:none!important;backdrop-filter:none!important;font-size:16px!important}
+html body.bal-ui.ink-copper #removeImg{position:relative!important;grid-column:3;grid-row:1;top:auto!important;right:auto!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;z-index:15!important;border:1px solid #e0e7de!important;background:#f3f7f1!important;color:#3f4b44!important;border-radius:9px!important;box-shadow:none!important;backdrop-filter:none!important;font-size:16px!important}
 html body.bal-ui.ink-copper #photoStatus.fail,html body.bal-ui.ink-copper #uploadHint.show{display:block!important;color:#a73d40!important;background:#f9e9e7!important;border:1px solid #efd2d0!important;padding:8px!important;font-size:11px!important}
-html body.bal-ui.ink-copper #submitBtn,html body.bal-ui.ink-copper #submitBtn.mode-out,html body.bal-ui.ink-copper #submitBtn.gps-pending{background:#30353c!important;color:white!important;box-shadow:none!important;border:0!important;min-height:52px!important;height:auto!important;border-radius:14px!important;margin:14px 0 0!important;padding:12px!important;line-height:1.4!important;font-size:14px!important;font-weight:700!important;letter-spacing:0!important;filter:none!important}
+html body.bal-ui.ink-copper #submitBtn,html body.bal-ui.ink-copper #submitBtn.mode-out,html body.bal-ui.ink-copper #submitBtn.gps-pending{background:#5b796a!important;color:white!important;box-shadow:none!important;border:0!important;min-height:52px!important;height:auto!important;border-radius:14px!important;margin:14px 0 0!important;padding:12px!important;line-height:1.4!important;font-size:14px!important;font-weight:700!important;letter-spacing:0!important;filter:none!important}
 html body.bal-ui.ink-copper #submitBtn.is-disabled{opacity:.5!important}
 html body.bal-ui.ink-copper #submitBtn.gps-pending:not(.is-disabled){opacity:.82!important}
 html body.bal-ui.ink-copper #submitBtn::before,html body.bal-ui.ink-copper #submitBtn::after{display:none!important;content:none!important}
 html body.bal-ui.ink-copper #scanFailWrap{display:block!important;padding:0!important;margin:6px 0 0!important;background:transparent!important;border:0!important;box-shadow:none!important;text-align:center}
-html body.bal-ui.ink-copper #btnReportScanFail{display:inline-block!important;background:transparent!important;border:0!important;box-shadow:none!important;font-size:10.5px!important;min-height:34px!important;padding:5px!important;color:#6d6963!important;text-decoration:underline!important}
-html body.bal-ui.ink-copper .tab-nav{background:#fff!important;border:1px solid #e2ddd5!important;border-radius:15px!important;box-shadow:0 5px 18px #30353c0b!important;width:min(540px,calc(100% - 24px))!important;padding:4px!important;gap:4px!important;min-height:57px!important;height:57px!important;max-height:57px!important;bottom:max(10px,env(safe-area-inset-bottom))!important}
-html body.bal-ui.ink-copper .tab-btn{min-width:0!important;min-height:47px!important;height:47px!important;max-height:47px!important;padding:3px 2px!important;border-radius:10px!important;color:#6d6963!important;background:transparent!important;font-size:10px!important;gap:3px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #btnReportScanFail{display:inline-block!important;background:transparent!important;border:0!important;box-shadow:none!important;font-size:10.5px!important;min-height:34px!important;padding:5px!important;color:#6b7970!important;text-decoration:underline!important}
+html body.bal-ui.ink-copper .tab-nav{background:#fff!important;border:1px solid #e0e7de!important;border-radius:15px!important;box-shadow:0 5px 18px #3f4b440b!important;width:min(540px,calc(100% - 24px))!important;padding:4px!important;gap:4px!important;min-height:57px!important;height:57px!important;max-height:57px!important;bottom:max(10px,env(safe-area-inset-bottom))!important}
+html body.bal-ui.ink-copper .tab-btn{min-width:0!important;min-height:47px!important;height:47px!important;max-height:47px!important;padding:3px 2px!important;border-radius:10px!important;color:#6b7970!important;background:transparent!important;font-size:10px!important;gap:3px!important;box-shadow:none!important}
 html body.bal-ui.ink-copper .tab-btn svg{width:18px!important;height:18px!important}
-html body.bal-ui.ink-copper .tab-btn.active,html body.bal-ui.ink-copper #tabCheckin.active{color:#30353c!important;background:#eae8e4!important;box-shadow:none!important}
-html body.bal-ui.ink-copper #confirmModal .modal-header{background:#f4f1ed!important}
-html body.bal-ui.ink-copper #confirmModal .modal-btn.confirm,html body.bal-ui.ink-copper #modalConfirm.mode-out{background:#30353c!important;color:#fff!important;box-shadow:none!important}
+html body.bal-ui.ink-copper .tab-btn.active,html body.bal-ui.ink-copper #tabCheckin.active{color:#587568!important;background:#eaf0e8!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #confirmModal .modal-header{background:#f3f7f1!important}
+html body.bal-ui.ink-copper #confirmModal .modal-btn.confirm,html body.bal-ui.ink-copper #modalConfirm.mode-out{background:#5b796a!important;color:#fff!important;box-shadow:none!important}
 html body.bal-ui.ink-copper #toast.success{background:#237655!important}
 html body.bal-ui.ink-copper #toast.error{background:#a73d40!important}
-html body.bal-ui.ink-copper button:focus-visible{outline:2px solid #995831!important;outline-offset:2px!important}
+html body.bal-ui.ink-copper button:focus-visible{outline:2px solid #587568!important;outline-offset:2px!important}
 @media(max-width:350px){
  html body.bal-ui.ink-copper #checkinPage .neo-hero{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)!important;gap:6px!important;padding-left:10px!important;padding-right:10px!important}
  html body.bal-ui.ink-copper #checkinPage .live-clock-wrap{padding:12px 7px!important}
@@ -7213,15 +7214,15 @@ html body.bal-ui.ink-copper button:focus-visible{outline:2px solid #995831!impor
 }
 /* Approved Floating Seal: verified result only, automatic return, no acknowledge control. */
 html.ink-success-open,html body.ink-success-open{overflow:hidden!important}
-html body.bal-ui.ink-copper #successOverlay.success-overlay{position:fixed!important;inset:0!important;align-items:center!important;justify-content:center!important;z-index:50010!important;overflow:auto!important;overscroll-behavior:contain;padding:12px!important;background:rgba(35,39,43,.53)!important;backdrop-filter:blur(1.15px)!important;-webkit-backdrop-filter:blur(1.15px)!important}
+html body.bal-ui.ink-copper #successOverlay.success-overlay{position:fixed!important;inset:0!important;align-items:center!important;justify-content:center!important;z-index:50010!important;overflow:auto!important;overscroll-behavior:contain;padding:12px!important;background:rgba(63,75,68,.53)!important;backdrop-filter:blur(1.15px)!important;-webkit-backdrop-filter:blur(1.15px)!important}
 html body.bal-ui.ink-copper #successOverlay:not(.active){display:none!important}
 html body.bal-ui.ink-copper #successOverlay.active{display:flex!important}
 html body.bal-ui.ink-copper #successOverlay .success-box{box-sizing:border-box!important;width:100%!important;max-width:404px!important;max-height:calc(100vh - 24px)!important;max-height:calc(100dvh - 24px)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;border-radius:0!important;border:0!important;background:transparent!important;margin:0!important;padding:57px 3px 10px!important;box-shadow:none!important;animation:none!important;outline:none!important}
 html body.bal-ui.ink-copper #successOverlay .success-box:focus{outline:none!important}
-html body.bal-ui.ink-copper #successOverlay .ink-success-panel{position:relative;box-sizing:border-box;min-width:0;background:#fdfcfb;border:1px solid #ebe6df;border-radius:24px;box-shadow:0 10px 34px rgba(35,33,29,.13)}
-html body.bal-ui.ink-copper #successOverlay .success-header,html body.bal-ui.ink-copper #successOverlay .success-header.mode-out{position:static!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:0!important;background:transparent!important;color:#292d32!important;text-align:center!important;padding:67px 13px 16px!important;overflow:visible!important;border:0!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #successOverlay .ink-success-panel{position:relative;box-sizing:border-box;min-width:0;background:#fcfdfb;border:1px solid #e0e7de;border-radius:24px;box-shadow:0 10px 34px rgba(63,75,68,.13)}
+html body.bal-ui.ink-copper #successOverlay .success-header,html body.bal-ui.ink-copper #successOverlay .success-header.mode-out{position:static!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:0!important;background:transparent!important;color:#3f4b44!important;text-align:center!important;padding:67px 13px 16px!important;overflow:visible!important;border:0!important;box-shadow:none!important}
 html body.bal-ui.ink-copper #successOverlay .success-header::before,html body.bal-ui.ink-copper #successOverlay .success-header::after{display:none!important;content:none!important}
-html body.bal-ui.ink-copper #successOverlay .success-check-wrap,html body.bal-ui.ink-copper #successOverlay .success-header.mode-out .success-check-wrap{position:absolute!important;top:-55px!important;left:50%!important;transform:translateX(-50%)!important;display:grid!important;place-items:center!important;width:110px!important;height:110px!important;min-width:110px!important;min-height:110px!important;flex:none!important;margin:0!important;border-radius:50%!important;background:#fdfcfb!important;border:1px solid #e6e4de!important;box-shadow:0 6px 15px #23211d22!important;animation:none!important;z-index:1!important}
+html body.bal-ui.ink-copper #successOverlay .success-check-wrap,html body.bal-ui.ink-copper #successOverlay .success-header.mode-out .success-check-wrap{position:absolute!important;top:-55px!important;left:50%!important;transform:translateX(-50%)!important;display:grid!important;place-items:center!important;width:110px!important;height:110px!important;min-width:110px!important;min-height:110px!important;flex:none!important;margin:0!important;border-radius:50%!important;background:#fcfdfb!important;border:1px solid #e0e7de!important;box-shadow:0 6px 15px #3f4b4422!important;animation:none!important;z-index:1!important}
 html body.bal-ui.ink-copper #successOverlay .success-check-wrap::after,html body.bal-ui.ink-copper #successOverlay .success-check-wrap::before{display:none!important;content:none!important}
 html body.bal-ui.ink-copper #successOverlay .success-check-wrap svg{width:88px!important;height:88px!important;stroke:none!important;overflow:visible!important}
 html body.bal-ui.ink-copper #successOverlay .success-check-wrap .ink-halo{stroke:#dce9df!important;fill:#e8f2ec!important;stroke-width:1.4;transform-origin:50% 50%}
@@ -7232,24 +7233,24 @@ html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-success-pane
 html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-halo{animation:inkHalo .65s .06s ease-out both!important}
 html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-ring{animation:inkDraw .55s .08s cubic-bezier(.2,.75,.2,1) both!important}
 html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-tick{animation:inkDraw .38s .45s ease-out both!important}
-html body.bal-ui.ink-copper #successOverlay .success-title{color:#292d32!important;font-size:clamp(21px,6.8vw,28px)!important;line-height:1.32!important;font-weight:700!important;margin:0!important;text-align:center!important;align-self:center!important;white-space:normal!important;overflow-wrap:anywhere!important;letter-spacing:-.3px!important}
+html body.bal-ui.ink-copper #successOverlay .success-title{color:#3f4b44!important;font-size:clamp(21px,6.8vw,28px)!important;line-height:1.32!important;font-weight:700!important;margin:0!important;text-align:center!important;align-self:center!important;white-space:normal!important;overflow-wrap:anywhere!important;letter-spacing:-.3px!important}
 html body.bal-ui.ink-copper #successOverlay .success-subtitle{display:none!important}
 html body.bal-ui.ink-copper #successOverlay .success-body{padding:0 18px 24px!important}
 html body.bal-ui.ink-copper #successOverlay .success-info-grid{display:flex!important;flex-direction:column!important;gap:10px!important;margin:0!important;min-width:0!important}
-html body.bal-ui.ink-copper #successOverlay .ink-success-time{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 9px;border-radius:15px;background:#f2eee8;border:1px solid #e7ded2;color:#292d32;text-align:center}
-html body.bal-ui.ink-copper #successOverlay .ink-success-mode{font-size:11.5px;font-weight:700;color:#926141}
-html body.bal-ui.ink-copper #successOverlay .ink-success-clock{font-size:clamp(36px,11vw,46px);line-height:1.2;font-weight:700;letter-spacing:-.8px;color:#292d32;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
-html body.bal-ui.ink-copper #successOverlay .ink-success-date{font-size:11.5px;font-weight:400;color:#68645f}
+html body.bal-ui.ink-copper #successOverlay .ink-success-time{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 9px;border-radius:15px;background:#f3f7f1;border:1px solid #dce7d9;color:#3f4b44;text-align:center}
+html body.bal-ui.ink-copper #successOverlay .ink-success-mode{font-size:11.5px;font-weight:700;color:#587568}
+html body.bal-ui.ink-copper #successOverlay .ink-success-clock{font-size:clamp(36px,11vw,46px);line-height:1.2;font-weight:700;letter-spacing:-.8px;color:#3f4b44;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+html body.bal-ui.ink-copper #successOverlay .ink-success-date{font-size:11.5px;font-weight:400;color:#6b7970}
 html body.bal-ui.ink-copper #successOverlay .ink-success-details{display:flex;flex-direction:column;background:transparent;border:0;border-radius:0;padding:0 6px;min-width:0}
-html body.bal-ui.ink-copper #successOverlay .ink-success-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 0;font-size:11px;line-height:1.45;color:#68645f}
-html body.bal-ui.ink-copper #successOverlay .ink-success-row+.ink-success-row{border-top:1px solid #e8e2da}
-html body.bal-ui.ink-copper #successOverlay .ink-success-value{font-size:12.5px;font-weight:700;color:#292d32;text-align:right;min-width:0;overflow-wrap:anywhere}
+html body.bal-ui.ink-copper #successOverlay .ink-success-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 0;font-size:11px;line-height:1.45;color:#6b7970}
+html body.bal-ui.ink-copper #successOverlay .ink-success-row+.ink-success-row{border-top:1px solid #e0e7de}
+html body.bal-ui.ink-copper #successOverlay .ink-success-value{font-size:12.5px;font-weight:700;color:#3f4b44;text-align:right;min-width:0;overflow-wrap:anywhere}
 html body.bal-ui.ink-copper #successOverlay .ink-success-gps{font-size:11.5px;font-weight:700;color:#267254;display:inline-flex;align-items:center;gap:6px}
 html body.bal-ui.ink-copper #successOverlay .ink-success-dot{display:inline-block;width:8px;height:8px;flex:none;border-radius:50%;background:#267254}
 html body.bal-ui.ink-copper #successOverlay #successDistRing,html body.bal-ui.ink-copper #successOverlay #successCloseBtn{display:none!important;visibility:hidden!important}
-html body.bal-ui.ink-copper #successOverlay .ink-autoclose{display:flex;flex-direction:column;gap:9px;margin:20px 6px 0;text-align:center;font-size:10.5px;color:#68645f;line-height:1.4}
-html body.bal-ui.ink-copper #successOverlay .ink-autoclose-track{height:3.5px;border-radius:4px;background:#e9e4de;overflow:hidden}
-html body.bal-ui.ink-copper #successOverlay .ink-autoclose-fill{height:100%;width:100%;border-radius:4px;background:#b78963;transform-origin:left center;transform:scaleX(1)}
+html body.bal-ui.ink-copper #successOverlay .ink-autoclose{display:flex;flex-direction:column;gap:9px;margin:20px 6px 0;text-align:center;font-size:10.5px;color:#6b7970;line-height:1.4}
+html body.bal-ui.ink-copper #successOverlay .ink-autoclose-track{height:3.5px;border-radius:4px;background:#e0e7de;overflow:hidden}
+html body.bal-ui.ink-copper #successOverlay .ink-autoclose-fill{height:100%;width:100%;border-radius:4px;background:#5b796a;transform-origin:left center;transform:scaleX(1)}
 html body.bal-ui.ink-copper #successOverlay.ink-success-motion .ink-autoclose-fill{animation:inkCountdown 5s linear both!important}
 html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOverlayOut .2s ease-out both!important}
 @keyframes inkSuccessEnter{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
@@ -7448,5 +7449,82 @@ html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOve
 })();
 
 </script>
+<style id="sage-apricot-states-v1">
+html{background:#f2f5f2!important}
+html:has(body.bal-ui.ink-copper.mode-out){background:#fcf4ed!important}
+body.bal-ui.ink-copper{--shift-page:#fcfdfb;--shift-ink:#3f4b44;--shift-muted:#6b7970;--shift-line:#e0e7de;--shift-soft:#eaf0e8;--shift-tint:#f3f7f1;--shift-selected:#dfebdf;--shift-accent:#587568;--shift-button:#5b796a}
+html body.bal-ui.ink-copper.mode-out{--shift-page:#fffaf6;--shift-ink:#4d4038;--shift-muted:#826c60;--shift-line:#efdfd2;--shift-soft:#f8e9dc;--shift-tint:#fff3e7;--shift-selected:#f4d8be;--shift-accent:#a55f36;--shift-button:#a45e36;--ink:#4d4038;--paper:#fffaf6;--muted-ink:#826c60;--ink-line:#efdfd2;--ink-soft:#f8e9dc;--copper:#a55f36;--copper-soft:#f4d8be;--text:#4d4038;--tm:#4d4038;--tl:#826c60;--muted:#826c60;--ac:#a55f36;background:#fcf4ed!important;color:#4d4038!important}
+html body.bal-ui.ink-copper.mode-out #mainCard{background:var(--shift-page)!important;border-color:var(--shift-line)!important}
+html body.bal-ui.ink-copper.mode-out .ink-header-icon,html body.bal-ui.ink-copper.mode-out #nsAvatar{background:var(--shift-soft)!important;color:var(--shift-accent)!important}
+html body.bal-ui.ink-copper.mode-out #nsAvatar svg{stroke:var(--shift-accent)!important}
+html body.bal-ui.ink-copper.mode-out #mainCard .card-header h1,html body.bal-ui.ink-copper.mode-out #inkHeaderTitle,html body.bal-ui.ink-copper.mode-out #checkinPage .neo-mini-kicker,html body.bal-ui.ink-copper.mode-out #checkinPage .ink-form-heading,html body.bal-ui.ink-copper.mode-out #liveClock,html body.bal-ui.ink-copper.mode-out #liveClock .ink-clock-main,html body.bal-ui.ink-copper.mode-out #nsTrigger .ns-sublabel,html body.bal-ui.ink-copper.mode-out #nsTriggerText,html body.bal-ui.ink-copper.mode-out .ink-preview-title{color:var(--shift-ink)!important}
+html body.bal-ui.ink-copper.mode-out #mainCard .dept-badge,html body.bal-ui.ink-copper.mode-out #checkinPage .live-label,html body.bal-ui.ink-copper.mode-out #liveDate,html body.bal-ui.ink-copper.mode-out #inkGpsDistance,html body.bal-ui.ink-copper.mode-out #nsTriggerText.placeholder,html body.bal-ui.ink-copper.mode-out #uploadPlaceholder .up-sub,html body.bal-ui.ink-copper.mode-out #btnReportScanFail,html body.bal-ui.ink-copper.mode-out .tab-btn{color:var(--shift-muted)!important}
+html body.bal-ui.ink-copper.mode-out #checkinPage .live-clock-wrap,html body.bal-ui.ink-copper.mode-out #gpsBar,html body.bal-ui.ink-copper.mode-out #liveDate,html body.bal-ui.ink-copper.mode-out #nsTrigger,html body.bal-ui.ink-copper.mode-out #uploadZone,html body.bal-ui.ink-copper.mode-out .tab-nav,html body.bal-ui.ink-copper.mode-out #btnRetryGps.show{border-color:var(--shift-line)!important}
+html body.bal-ui.ink-copper.mode-out #nsTrigger.required-miss,html body.bal-ui.ink-copper.mode-out #uploadZone.required-missing{border-color:#bd464a!important}
+html body.bal-ui.ink-copper.mode-out #liveClock .ink-clock-sec,html body.bal-ui.ink-copper.mode-out #nsTrigger .ns-arrow,html body.bal-ui.ink-copper.mode-out #btnRetryGps.show,html body.bal-ui.ink-copper.mode-out #uploadPlaceholder svg,html body.bal-ui.ink-copper.mode-out #uploadPlaceholder .up-title{color:var(--shift-accent)!important}
+html body.bal-ui.ink-copper.mode-out #uploadPlaceholder,html body.bal-ui.ink-copper.mode-out #removeImg{background:var(--shift-tint)!important}
+html body.bal-ui.ink-copper.mode-out #uploadZone:active #uploadPlaceholder{background:var(--shift-soft)!important}
+html body.bal-ui.ink-copper.mode-out .ink-camera-cta{background:var(--shift-soft)!important;border-color:var(--shift-line)!important;color:var(--shift-accent)!important}
+html body.bal-ui.ink-copper.mode-out #submitBtn,html body.bal-ui.ink-copper.mode-out #submitBtn.mode-out,html body.bal-ui.ink-copper.mode-out #submitBtn.gps-pending{background:var(--shift-button)!important;color:#fff!important}
+html body.bal-ui.ink-copper.mode-out #tabCheckin.active{background:var(--shift-soft)!important;color:var(--shift-accent)!important}
+html body.bal-ui.ink-copper #checkTypeToggle{position:relative!important;isolation:isolate;background:var(--shift-soft)!important;border-color:var(--shift-line)!important;overflow:hidden!important}
+html body.bal-ui.ink-copper #checkTypeToggle::before{content:""!important;display:block!important;position:absolute!important;inset:4px auto 4px 4px!important;width:calc((100% - 12px)/2)!important;height:auto!important;border-radius:11px!important;background:var(--shift-selected)!important;transform:translateX(0)!important;transition:transform .42s cubic-bezier(.2,.8,.2,1),background-color .36s ease!important;z-index:0!important;pointer-events:none!important;box-shadow:none!important}
+html body.bal-ui.ink-copper.mode-out #checkTypeToggle::before{transform:translateX(calc(100% + 4px))!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn[data-type],html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type]{background:transparent!important;border-color:transparent!important;z-index:1!important;color:var(--shift-muted)!important}
+html body.bal-ui.ink-copper #checkTypeToggle .ct-btn.active[data-type]{color:var(--shift-accent)!important}
+html body.bal-ui.ink-copper,html body.bal-ui.ink-copper #mainCard,html body.bal-ui.ink-copper #checkTypeToggle,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn,html body.bal-ui.ink-copper #uploadPlaceholder,html body.bal-ui.ink-copper #submitBtn,html body.bal-ui.ink-copper #tabCheckin,html body.bal-ui.ink-copper #nsAvatar{transition:background-color .36s ease,border-color .36s ease,color .28s ease!important}
+/* A single compact receipt, with the actual time as the visual priority. Existing confirmation handlers remain intact. */
+html body.bal-ui.ink-copper #confirmModal{--shift-page:#fcfdfb;--shift-ink:#3f4b44;--shift-muted:#6b7970;--shift-line:#e0e7de;--shift-soft:#eaf0e8;--shift-tint:#f3f7f1;--shift-accent:#587568;--shift-button:#5b796a}
+html body.bal-ui.ink-copper #confirmModal.mode-out,html body.bal-ui.ink-copper #loadingOverlay.mode-out{--shift-page:#fffaf6;--shift-ink:#4d4038;--shift-muted:#826c60;--shift-line:#efdfd2;--shift-soft:#f8e9dc;--shift-tint:#fff3e7;--shift-accent:#a55f36;--shift-button:#a45e36}
+html body.bal-ui.ink-copper #confirmModal.modal-overlay{position:fixed!important;inset:0!important;align-items:center!important;justify-content:center!important;padding:12px!important;background:rgba(40,48,43,.48)!important;backdrop-filter:blur(2px)!important;-webkit-backdrop-filter:blur(2px)!important}
+html body.bal-ui.ink-copper #confirmModal .modal-box{box-sizing:border-box!important;width:min(410px,100%)!important;max-height:calc(100vh - 24px)!important;max-height:calc(100dvh - 24px)!important;border:1px solid var(--shift-line)!important;background:var(--shift-page)!important;border-radius:24px!important;box-shadow:0 20px 50px #29352c24!important;overflow:hidden!important;animation:shiftReceiptIn .32s cubic-bezier(.2,.8,.2,1) both!important}
+html body.bal-ui.ink-copper #confirmModal .modal-header,html body.bal-ui.ink-copper #confirmModal .modal-header.mode-out{display:grid!important;grid-template-columns:44px minmax(0,1fr)!important;grid-template-rows:auto auto!important;gap:2px 12px!important;align-items:center!important;text-align:left!important;padding:16px 18px 13px!important;background:transparent!important;border:0!important;box-shadow:none!important}
+html body.bal-ui.ink-copper #confirmModal .modal-icon-wrap{grid-row:1/3;display:grid!important;place-items:center!important;width:44px!important;height:44px!important;min-width:44px!important;max-width:44px!important;margin:0!important;background:var(--shift-soft)!important;border:0!important;border-radius:13px!important;color:var(--shift-accent)!important}
+html body.bal-ui.ink-copper #confirmModal .modal-icon-wrap svg{width:23px!important;height:23px!important;stroke:currentColor!important}
+html body.bal-ui.ink-copper #confirmModal .modal-title{font-size:20px!important;color:var(--shift-ink)!important;font-weight:700!important;line-height:1.35!important;margin:0!important}
+html body.bal-ui.ink-copper #confirmModal .modal-subtitle{font-size:11px!important;color:var(--shift-muted)!important;line-height:1.4!important;margin:0!important}
+html body.bal-ui.ink-copper #confirmModal .modal-body{padding:0 18px 17px!important;gap:0!important}
+html body.bal-ui.ink-copper #confirmModal .modal-info-grid{padding:0!important;margin:0 0 10px!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;border-radius:0!important}
+html body.bal-ui.ink-copper #confirmModal .shift-time{padding:13px 12px 11px;border:1px solid var(--shift-line);border-radius:15px;background:var(--shift-tint);text-align:center;color:var(--shift-ink)}
+html body.bal-ui.ink-copper #confirmModal .shift-time-label{font-size:11px;font-weight:700;color:var(--shift-accent)}
+html body.bal-ui.ink-copper #confirmModal .shift-time-clock{font-size:clamp(33px,11vw,46px);font-weight:700;line-height:1.2;letter-spacing:-1px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+html body.bal-ui.ink-copper #confirmModal .shift-date{color:var(--shift-muted);font-size:11px;line-height:1.45}
+html body.bal-ui.ink-copper #confirmModal .shift-details{margin-top:6px;padding:0 2px}
+html body.bal-ui.ink-copper #confirmModal .shift-detail{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 1px;min-width:0;border-bottom:1px solid var(--shift-line);font-size:12px;line-height:1.45;color:var(--shift-muted)}
+html body.bal-ui.ink-copper #confirmModal .shift-detail:last-child{border:0}
+html body.bal-ui.ink-copper #confirmModal .shift-detail strong{font-size:13px;font-weight:700;color:var(--shift-ink);min-width:0;text-align:right;overflow-wrap:anywhere}
+html body.bal-ui.ink-copper #confirmModal .shift-detail strong.shift-gps{color:#237655}
+html body.bal-ui.ink-copper #confirmModal .shift-detail strong.shift-gps.warn{color:#9e6939}
+html body.bal-ui.ink-copper #confirmModal .modal-warn-note{box-sizing:border-box!important;background:#fbf4e9!important;border:1px solid #eee0c9!important;border-radius:10px!important;padding:8px 10px!important;color:#8a6339!important;font-size:11px!important;line-height:1.4!important;margin:0 0 12px!important}
+html body.bal-ui.ink-copper #confirmModal #modalConfirm,html body.bal-ui.ink-copper #confirmModal #modalConfirm.mode-out{background:var(--shift-button)!important;color:#fff!important;border:0!important;box-shadow:none!important;border-radius:12px!important;font-weight:700!important}
+html body.bal-ui.ink-copper #confirmModal #modalCancel{background:#fff!important;color:var(--shift-muted)!important;border:1px solid var(--shift-line)!important;box-shadow:none!important;border-radius:12px!important}
+html body.bal-ui.ink-copper #confirmModal .modal-btn:active{transform:scale(.98)!important}
+/* Indeterminate motion: no artificial percent, no extra wait, no false completion. */
+html body.bal-ui.ink-copper #loadingOverlay.loading-overlay{position:fixed!important;inset:0!important;align-items:center!important;justify-content:center!important;background:rgba(40,48,43,.48)!important;backdrop-filter:blur(2px)!important;-webkit-backdrop-filter:blur(2px)!important;padding:16px!important}
+html body.bal-ui.ink-copper #loadingOverlay:not(.active){display:none!important}
+html body.bal-ui.ink-copper #loadingOverlay.active{display:flex!important}
+html body.bal-ui.ink-copper #loadingOverlay .loading-card{box-sizing:border-box!important;width:min(350px,100%)!important;max-width:100%!important;padding:27px 20px 24px!important;border-radius:24px!important;background:var(--shift-page)!important;border:1px solid var(--shift-line)!important;box-shadow:0 20px 50px #29352c24!important;animation:shiftReceiptIn .32s cubic-bezier(.2,.8,.2,1) both!important;gap:0!important}
+html body.bal-ui.ink-copper #loadingOverlay .shift-orbit{width:104px;height:104px;display:grid;place-items:center;position:relative;margin:0 0 16px;color:var(--shift-accent)}
+html body.bal-ui.ink-copper #loadingOverlay .shift-orbit svg{display:block!important;width:104px!important;height:104px!important;max-width:104px!important;max-height:104px!important;overflow:visible!important}
+html body.bal-ui.ink-copper #loadingOverlay .shift-orbit .orbit-track{stroke:var(--shift-line);fill:none;stroke-width:2}
+html body.bal-ui.ink-copper #loadingOverlay .shift-orbit .orbit-core{fill:var(--shift-soft);stroke:none}
+html body.bal-ui.ink-copper #loadingOverlay .shift-orbit .orbit-slide{transform-origin:52px 52px;animation:shiftOrbit 1.45s linear infinite;stroke:var(--shift-accent);fill:none;stroke-width:3;stroke-linecap:round}
+html body.bal-ui.ink-copper #loadingOverlay .shift-orbit .orbit-receipt{stroke:var(--shift-accent);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html body.bal-ui.ink-copper #loadingOverlay .loading-text{font-size:20px!important;line-height:1.4!important;font-weight:700!important;max-width:100%!important;color:var(--shift-ink)!important;white-space:normal!important}
+html body.bal-ui.ink-copper #loadingOverlay .loading-subtext{font-size:12px!important;font-weight:400!important;line-height:1.5!important;color:var(--shift-muted)!important;margin:5px 0 18px!important}
+html body.bal-ui.ink-copper #loadingOverlay .shift-wait{width:100%;max-width:190px;height:4px;border-radius:6px;overflow:hidden;background:var(--shift-line)}
+html body.bal-ui.ink-copper #loadingOverlay .shift-wait span{display:block;width:42%;height:100%;border-radius:6px;background:var(--shift-accent);animation:shiftWait 1.6s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes shiftReceiptIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes shiftOrbit{to{transform:rotate(360deg)}}
+@keyframes shiftWait{0%{transform:translateX(-105%)}100%{transform:translateX(245%)}}
+/* Keep the approved green success check in both modes; tint only checkout receipt. */
+html body.bal-ui.ink-copper #successOverlay:has(.success-header.mode-out) .ink-success-panel{background:#fffaf6!important;border-color:#efdfd2!important}
+html body.bal-ui.ink-copper #successOverlay:has(.success-header.mode-out) .ink-success-time{background:#fff3e7!important;border-color:#efdfd2!important}
+html body.bal-ui.ink-copper #successOverlay:has(.success-header.mode-out) .ink-success-mode{color:#a55f36!important}
+html body.bal-ui.ink-copper #successOverlay:has(.success-header.mode-out) .ink-autoclose-fill{background:#a45e36!important}
+@media(max-width:350px){html body.bal-ui.ink-copper #confirmModal .modal-header{padding:13px 12px 11px!important}html body.bal-ui.ink-copper #confirmModal .modal-body{padding:0 12px 12px!important}html body.bal-ui.ink-copper #confirmModal .shift-detail{padding:8px 1px}}
+@media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper #checkTypeToggle::before,html body.bal-ui.ink-copper,html body.bal-ui.ink-copper #mainCard,html body.bal-ui.ink-copper #checkTypeToggle,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn,html body.bal-ui.ink-copper #uploadPlaceholder,html body.bal-ui.ink-copper #submitBtn,html body.bal-ui.ink-copper #tabCheckin,html body.bal-ui.ink-copper #nsAvatar{transition:none!important}html body.bal-ui.ink-copper #confirmModal .modal-box,html body.bal-ui.ink-copper #loadingOverlay .loading-card,html body.bal-ui.ink-copper #loadingOverlay .shift-orbit .orbit-slide,html body.bal-ui.ink-copper #loadingOverlay .shift-wait span{animation:none!important}}
+</style>
+
 </body>
 </html>
