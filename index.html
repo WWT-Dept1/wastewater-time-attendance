@@ -5367,101 +5367,98 @@ body.bal-ui #nsAddForm{display:none!important;}
   body.bal-ui .ns-item-name{font-size:16px!important;}
 }
 </style>
-<script id="bottom-sheet-selector-trial-script-v2">
+<script id="studio-staff-selector-v2">
 (function(){
-  var savedScrollY = 0;
-
-  function fmtCount(){
-    var el=document.getElementById('nsReloadStatus');
-    if(!el) return;
-    var m=String(el.textContent||'').match(/(\d+)\s*คน/);
-    if(m) el.textContent=m[1]+' รายชื่อ';
-    var c=document.getElementById('nsSheetCount');
-    if(c){
-      var n=(window.NS&&Array.isArray(NS.names))?NS.names.length:0;
-      c.textContent=n?n+' รายชื่อ':'';
-    }
+  var savedScrollY=0;
+  var collator=new Intl.Collator('th',{sensitivity:'base',numeric:true});
+  var person='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2z"/></svg>';
+  function norm(v){return String(v||'').normalize('NFC').toLocaleLowerCase('th').trim().replace(/\s+/g,' ');}
+  function filter(q){
+    var terms=norm(q).split(' ').filter(Boolean);
+    return NS.names.map(function(n,i){return {n:n,i:i};}).filter(function(o){
+      var full=norm(o.n.firstName+' '+o.n.lastName);
+      return terms.every(function(term){return full.indexOf(term)!==-1;});
+    }).sort(function(a,b){return collator.compare(a.n.firstName,b.n.firstName)||collator.compare(a.n.lastName,b.n.lastName)||a.i-b.i;});
   }
-
-  function cleanRenderer(){
-    window.nsRenderList=function(){
-      var list=$('nsList'),q=NS.query.trim(),filtered=nsFilter(q);
-      list.innerHTML='';
-      if(NS.names.length===0){
-        var e=document.createElement('div');e.className='ns-empty-state';e.innerHTML='<p>ยังไม่มีรายชื่อ</p>';list.appendChild(e);return;
-      }
-      if(filtered.length===0){
-        var e2=document.createElement('div');e2.className='ns-empty-state';e2.innerHTML='<p>ไม่พบรายชื่อ</p>';list.appendChild(e2);return;
-      }
-      filtered.forEach(function(obj){
-        var n=obj.n,isActive=(n.firstName===NS.firstName&&n.lastName===NS.lastName);
-        var item=document.createElement('div');item.className='ns-item'+(isActive?' is-active':'');
-        item.innerHTML='<div class="ns-item-icon">'+getInitials(n.firstName,n.lastName)+'</div><span class="ns-item-name">'+hlText(n.firstName+' '+n.lastName,q)+'</span><span class="ns-item-check">✓</span>';
-        item.addEventListener('pointerdown',function(e){e.stopPropagation();},true);
-        item.addEventListener('click',function(e){e.stopPropagation();nsSelectName(n.firstName,n.lastName);});
-        list.appendChild(item);
-      });
-      fmtCount();
-    };
-  }
-
-  function setupSheet(){
-    var wrap=document.getElementById('nameSelector');
-    var panel=document.getElementById('nsPanel');
-    if(!wrap||!panel) return;
-
-    if(!document.getElementById('nsSheetBackdrop')){
-      var bd=document.createElement('div');bd.id='nsSheetBackdrop';
-      bd.addEventListener('click',function(){nsClose();});
-      wrap.appendChild(bd);
+  function render(){
+    var list=$('nsList'),q=NS.query.trim(),filtered=filter(q),count=$('nsStudioCount');
+    if(count)count.textContent=NS.loaded?(q?filtered.length+' / '+NS.names.length+' รายชื่อ':NS.names.length+' รายชื่อ'):'';
+    if(!NS.loaded&&list.querySelector('.ns-loading'))return;
+    list.innerHTML='';
+    if(!filtered.length){
+      var empty=document.createElement('div');empty.className='ns-empty-state';
+      empty.innerHTML=q?'<p>ไม่พบรายชื่อ</p><small>ลองค้นหาด้วยชื่อจริงหรือนามสกุลบางส่วน</small>':'<p>ยังไม่มีรายชื่อ</p><small>ลองกดโหลดใหม่</small>';
+      list.appendChild(empty);return;
     }
-    if(!panel.querySelector('.ns-sheet-header')){
-      var handle=document.createElement('div');handle.className='ns-sheet-handle';panel.insertBefore(handle,panel.firstChild);
-      var head=document.createElement('div');head.className='ns-sheet-header';
-      head.innerHTML='<div class="ns-sheet-title-wrap"><div class="ns-sheet-title">เลือกชื่อพนักงาน</div><div class="ns-sheet-count" id="nsSheetCount"></div></div><div class="ns-sheet-actions"><button class="ns-icon-btn" id="nsSearchToggle" type="button" aria-label="ค้นหา"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:20px;height:20px"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.65" y2="16.65"></line></svg></button><button class="ns-icon-btn" id="nsSheetClose" type="button" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:20px;height:20px"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div>';
-      panel.insertBefore(head,handle.nextSibling);
-      head.querySelector('#nsSheetClose').addEventListener('click',function(){nsClose();});
-      head.querySelector('#nsSearchToggle').addEventListener('click',function(){
-        panel.classList.toggle('search-open');
-        var input=document.getElementById('nsSearchInput');
-        if(panel.classList.contains('search-open')&&input){setTimeout(function(){input.focus();},60);}
-        else if(input){input.blur();}
-      });
-    }
-    fmtCount();
+    filtered.forEach(function(o){
+      var n=o.n,active=n.firstName===NS.firstName&&n.lastName===NS.lastName;
+      var item=document.createElement('button');item.type='button';item.className='ns-item'+(active?' is-active':'');
+      item.setAttribute('role','option');item.setAttribute('aria-selected',String(active));
+      item.innerHTML='<span class="ns-item-icon">'+person+'</span><span class="ns-item-name"></span><span class="ns-item-check" aria-hidden="true">✓</span>';
+      item.querySelector('.ns-item-name').textContent=n.firstName+' '+n.lastName;
+      item.addEventListener('pointerdown',function(e){e.stopPropagation();},true);
+      item.addEventListener('click',function(e){e.stopPropagation();nsSelectName(n.firstName,n.lastName);});
+      list.appendChild(item);
+    });
+    list.scrollTop=0;
   }
-
+  function syncTrigger(){
+    var txt=$('nsTriggerText'),avatar=$('nsAvatar');
+    var selected=!txt.classList.contains('placeholder');
+    if(!avatar.querySelector("svg"))avatar.innerHTML=person;
+    var sub=$('nsTrigger').querySelector('.ns-sublabel');
+    var label=selected?'พนักงานที่เลือก':'ค้นหาจากชื่อหรือนามสกุล';
+    if(sub.textContent!==label)sub.textContent=label;
+    var action=$('nsStudioChange');if(action)action.textContent=selected?'เปลี่ยน':'เลือก';
+  }
+  function viewport(){
+    var panel=$('nsPanel'),vv=window.visualViewport;
+    if(!vv||!NS.isOpen)return;
+    panel.style.setProperty('--staff-vh',vv.height+'px');
+    panel.style.setProperty('--staff-bottom',Math.max(0,window.innerHeight-vv.height-vv.offsetTop)+'px');
+  }
   function openSheet(){
     savedScrollY=window.scrollY||window.pageYOffset||0;
     NS.isOpen=true;NS.confirmIdx=-1;NS.query='';
-    var input=$('nsSearchInput');if(input){input.value='';input.blur();}
+    var input=$('nsSearchInput');input.value='';input.blur();
     $('nsSearchClear').classList.remove('show');
     $('nsTrigger').classList.add('open');$('nsTrigger').setAttribute('aria-expanded','true');
-    $('nsPanel').classList.remove('search-open');$('nsPanel').classList.add('open');
-    document.body.classList.add('ns-sheet-open');
-    if(!NS.loaded) nsLoadFromServer(function(){cleanRenderer();nsRenderList();fmtCount();});
-    else {nsRenderList();fmtCount();}
+    $('nsPanel').classList.add('open','search-open');$('nsPanel').removeAttribute('inert');$('nsPanel').setAttribute('aria-hidden','false');
+    document.body.classList.add('ns-sheet-open');viewport();
+    if(!NS.loaded)nsLoadFromServer(function(){render();});else render();
+    $('nsSheetClose').focus({preventScroll:true});
   }
-
   function closeSheet(){
     NS.isOpen=false;NS.addOpen=false;NS.confirmIdx=-1;NS.query='';
-    $('nsTrigger').classList.remove('open');$('nsTrigger').setAttribute('aria-expanded','false');
-    $('nsPanel').classList.remove('open','search-open');
-    $('nsAddForm').style.display='none';
-    document.body.classList.remove('ns-sheet-open');
-    var input=$('nsSearchInput');if(input)input.blur();
+    $('nsSearchInput').blur();$('nsTrigger').classList.remove('open');$('nsTrigger').setAttribute('aria-expanded','false');
+    $('nsTrigger').focus({preventScroll:true});
+    $('nsPanel').classList.remove('open','search-open');$('nsPanel').setAttribute('inert','');$('nsPanel').setAttribute('aria-hidden','true');
+    $('nsAddForm').style.display='none';document.body.classList.remove('ns-sheet-open');
+    $('nsPanel').style.removeProperty('--staff-vh');$('nsPanel').style.removeProperty('--staff-bottom');
     requestAnimationFrame(function(){window.scrollTo(0,savedScrollY);});
   }
-
-  document.addEventListener('DOMContentLoaded',function(){
-    cleanRenderer();setupSheet();
-    window.nsOpen=openSheet;
-    window.nsClose=closeSheet;
-    fmtCount();
-
-    var st=document.getElementById('nsReloadStatus');
-    if(st){new MutationObserver(fmtCount).observe(st,{childList:true,characterData:true,subtree:true});}
-  });
+  function setup(){
+    var wrap=$('nameSelector'),panel=$('nsPanel'),input=$('nsSearchInput');
+    var bd=document.createElement('div');bd.id='nsSheetBackdrop';bd.addEventListener('click',closeSheet);wrap.appendChild(bd);
+    var handle=document.createElement('div');handle.className='ns-sheet-handle';panel.insertBefore(handle,panel.firstChild);
+    var head=document.createElement('div');head.className='ns-sheet-header';
+    head.innerHTML='<div class="ns-sheet-title" id="nsStudioTitle">เลือกชื่อ-นามสกุล</div><button class="ns-icon-btn" id="nsSheetClose" type="button" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    panel.insertBefore(head,handle.nextSibling);$('nsSheetClose').addEventListener('click',closeSheet);
+    var count=document.createElement('span');count.id='nsStudioCount';count.setAttribute('aria-live','polite');$('nsReloadStatus').before(count);
+    var changed=document.createElement('span');changed.id='nsStudioChange';$('nsTrigger').insertBefore(changed,$('nsTrigger').querySelector('.ns-arrow'));
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','nsStudioTitle');panel.setAttribute('inert','');panel.setAttribute('aria-hidden','true');
+    $('nsTrigger').setAttribute('aria-haspopup','dialog');$('nsTrigger').setAttribute('aria-controls','nsPanel');
+    $('nsList').setAttribute('role','listbox');$('nsList').setAttribute('aria-label','รายชื่อพนักงาน');
+    input.placeholder='ค้นหาชื่อหรือนามสกุล';input.setAttribute('aria-label','ค้นหาชื่อหรือนามสกุล');$('nsSearchClear').setAttribute('aria-label','ล้างคำค้นหา');
+    if($('nsSearchBtn'))$('nsSearchBtn').hidden=true;
+    window.nsFilter=filter;window.nsRenderList=render;window.nsOpen=openSheet;window.nsClose=closeSheet;
+    new MutationObserver(syncTrigger).observe($('nsTriggerText'),{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class']});
+    new MutationObserver(syncTrigger).observe($('nsAvatar'),{childList:true,subtree:true});
+    panel.addEventListener('keydown',function(e){if(e.key==='Escape'&&NS.isOpen){e.preventDefault();closeSheet();}});
+    if(window.visualViewport){visualViewport.addEventListener('resize',viewport);visualViewport.addEventListener('scroll',viewport);}
+    syncTrigger();render();
+  }
+  document.addEventListener('DOMContentLoaded',setup);
 })();
 </script>
 
@@ -7823,5 +7820,52 @@ html body.bal-ui.ink-copper.studio-v1 #confirmModal .modal-box{overflow-y:auto!i
 @media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper.studio-v1 #gpsBar[data-ink-gps="ready"] .studio-radar-sweep{animation:none!important}}
 
 </style>
+
+<style id="studio-staff-approved-v2">
+html body.bal-ui.ink-copper.studio-v1 #nsCountBadge{display:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTrigger{display:flex!important;align-items:center!important;min-height:60px!important;padding:9px 12px!important;background:#fff!important;box-shadow:none!important;gap:10px!important;text-align:left!important}
+html body.bal-ui.ink-copper.studio-v1 #nsAvatar{display:grid!important;place-items:center!important;flex:none!important;width:36px!important;height:36px!important;min-width:36px!important;max-width:36px!important;border-radius:50%!important;background:var(--studio-soft)!important;box-shadow:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTrigger .ns-label-wrap{display:flex!important;flex-direction:column-reverse!important;gap:3px!important;flex:1!important;min-width:0!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTrigger .ns-sublabel{display:block!important;font-size:10.5px!important;font-weight:400!important;color:var(--studio-muted)!important;line-height:1.35!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTriggerText{display:block!important;font-size:15px!important;font-weight:700!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.35!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTriggerText.placeholder{font-weight:500!important}
+html body.bal-ui.ink-copper.studio-v1 #nsStudioChange{flex:none;font-size:11px;font-weight:700;color:var(--studio-accent)}
+html body.bal-ui.ink-copper.studio-v1 #nsTrigger .ns-arrow{width:15px!important;height:15px!important;flex:none!important;color:var(--studio-accent)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsSheetBackdrop{background:rgba(27,40,31,.38)!important;backdrop-filter:blur(2px)}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;width:min(470px,100vw)!important;max-width:470px!important;height:min(600px,82vh)!important;height:min(600px,calc(var(--staff-vh,100dvh) * .82))!important;max-height:calc(var(--staff-vh,100dvh) - 12px)!important;bottom:var(--staff-bottom,0px)!important;border-radius:25px 25px 0 0!important;padding:0 18px max(12px,env(safe-area-inset-bottom))!important;background:#fff!important;box-shadow:0 -18px 50px #17291d25!important;visibility:hidden!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel.open{visibility:visible!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-sheet-handle{flex:none;background:var(--studio-line)!important;width:42px!important;height:4px!important;margin:9px auto 10px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-sheet-header{flex:none;padding:0 0 12px!important;gap:8px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-sheet-title{font-size:21px!important;color:var(--studio-ink)!important;font-weight:700!important;line-height:1.4!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsSheetClose{width:42px!important;height:42px!important;border-radius:50%!important;flex:none!important;background:var(--studio-paper)!important;color:var(--studio-muted)!important;box-shadow:none!important;border:0!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsSheetClose svg{width:20px!important;height:20px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-search-bar{display:flex!important;flex:none!important;align-items:center!important;gap:9px!important;padding:0 11px!important;min-height:48px!important;margin:0!important;background:var(--studio-paper)!important;border:1px solid var(--studio-line)!important;border-radius:12px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-search-bar>svg{display:block!important;width:18px!important;height:18px!important;flex:none!important;color:var(--studio-accent)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsSearchBtn{display:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsSearchInput{display:block!important;flex:1!important;min-width:0!important;width:100%!important;height:46px!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;outline:0!important;font-size:16px!important;color:var(--studio-ink)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-search-bar:focus-within{border-color:var(--studio-accent)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsSearchClear{display:none!important;flex:none!important;min-width:36px!important;width:36px!important;height:36px!important;min-height:36px!important;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--studio-muted)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsSearchClear.show{display:grid!important;place-items:center!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-reload-bar{flex:none!important;margin:6px 0 0!important;padding:0!important;min-height:44px!important;border-bottom:1px solid var(--studio-line)!important;gap:8px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsStudioCount{font-size:12px;color:var(--studio-muted);font-weight:500}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsReloadStatus{display:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsStudioCount:empty + #nsReloadStatus{display:block!important;color:var(--studio-muted)!important;font-size:11px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsReloadBtn{margin-left:auto!important;min-height:42px!important;height:42px!important;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--studio-accent)!important;font-size:12px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsList{flex:1 1 0!important;height:auto!important;min-height:0!important;max-height:none!important;padding:5px 0 8px!important;margin:0!important;overflow-y:auto!important;overscroll-behavior:contain!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item{display:flex!important;box-sizing:border-box!important;width:100%!important;align-items:center!important;min-height:52px!important;height:auto!important;gap:10px!important;margin:0!important;padding:9px 9px!important;border:0!important;border-bottom:1px solid #edf0eb!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;transform:none!important;text-align:left!important;cursor:pointer}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item.is-active{background:var(--studio-soft)!important;border-radius:10px!important;border-bottom-color:transparent!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item-icon{display:grid!important;place-items:center!important;flex:none!important;width:30px!important;height:30px!important;min-width:30px!important;background:transparent!important;color:var(--studio-muted)!important;box-shadow:none!important;border-radius:50%!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item-icon svg{width:18px!important;height:18px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item.is-active .ns-item-icon{background:#ffffffa0!important;color:var(--studio-accent)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item-name{flex:1!important;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;color:var(--studio-ink)!important;font-size:15px!important;font-weight:500!important;line-height:1.45!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item.is-active .ns-item-name{font-weight:700!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item-check{display:grid!important;place-items:center!important;flex:none!important;width:23px!important;height:23px!important;border-radius:50%!important;background:var(--studio-accent)!important;color:#fff!important;font-size:13px!important;box-shadow:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item:not(.is-active) .ns-item-check{visibility:hidden!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-divider-line{display:none!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item:focus-visible{outline:2px solid var(--studio-accent)!important;outline-offset:-2px!important}
+@media(max-width:350px){html body.bal-ui.ink-copper.studio-v1 #nsPanel{padding-left:12px!important;padding-right:12px!important}html body.bal-ui.ink-copper.studio-v1 #nsTriggerText{font-size:13.5px!important}}
+@media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper.studio-v1 #nsPanel{transition:none!important}}
+</style>
+
 </body>
 </html>
