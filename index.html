@@ -7870,5 +7870,99 @@ html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item:focus-visible{outline:2p
 @media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper.studio-v1 #nsPanel{transition:none!important}}
 </style>
 
+<style id="studio-mobile-comfort-v4">
+/* Single column photo card: preview, status and camera action have identical alignment. */
+html body.bal-ui.ink-copper.studio-v1 #checkinPage .field-group.ink-field.studio-photo-field>label{
+ display:flex!important;flex-wrap:wrap!important;align-items:baseline!important;justify-content:space-between!important;gap:4px 12px!important;margin-bottom:9px!important
+}
+html body.bal-ui.ink-copper.studio-v1 #checkinPage .field-group.ink-field.studio-photo-field>label .studio-photo-age{
+ display:inline-block!important;font-size:13px!important;line-height:1.5!important;font-weight:400!important;color:var(--studio-muted)!important;text-align:left!important;margin:0!important;white-space:normal!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo{
+ position:relative!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;padding:12px!important;border-radius:18px!important;height:auto!important;max-height:none!important;overflow:hidden!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #preview-wrap[style*="block"]{
+ display:flex!important;flex-direction:column!important;width:100%!important;flex:none!important;gap:0!important;margin:0!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo .ink-photo-stage{
+ width:100%!important;height:clamp(160px,46vw,220px)!important;min-height:0!important;border-radius:12px!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo .ink-photo-head{top:8px!important;right:8px!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo .ink-photo-feedback{
+ display:flex!important;flex-direction:column!important;align-self:stretch!important;gap:8px!important;width:100%!important;min-width:0!important;flex:none!important;margin:0!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo .ink-photo-feedback:not(:has(#photoStatus.ok,#photoStatus.warn,#photoStatus.fail,#uploadHint.show)){display:none!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #photoStatus.ok,
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #photoStatus.warn,
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #photoStatus.fail,
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #uploadHint.show{
+ box-sizing:border-box!important;display:grid!important;grid-template-columns:22px minmax(0,1fr)!important;align-items:start!important;gap:9px!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:0!important;margin:0!important;padding:12px!important;border:1px solid var(--notice-border)!important;border-radius:12px!important;background:var(--notice-bg)!important;white-space:normal!important;text-align:left!important;overflow-wrap:anywhere!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.photo-feedback-active #uploadHint.show{display:none!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #photoStatus.ok::before{width:20px!important;height:20px!important;border:1.4px solid currentColor!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone .ink-feedback-title{font-size:15px!important;line-height:1.45!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #photoStatus.ok .ink-feedback-title{font-size:15px!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone .ink-feedback-sub{font-size:13px!important;line-height:1.5!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo .ink-retake{
+ box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;align-self:stretch!important;flex:none!important;width:100%!important;max-width:none!important;height:52px!important;min-height:52px!important;max-height:52px!important;margin:0!important;padding:0 12px!important;gap:9px!important;background:var(--studio-soft)!important;border:1px solid var(--studio-line)!important;border-radius:12px!important;color:var(--studio-accent)!important;font-size:16px!important;font-weight:700!important;line-height:1.4!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo .ink-retake svg{display:block!important;width:21px!important;height:21px!important;max-width:21px!important;max-height:21px!important;flex:none!important;stroke:currentColor!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #imageInput{
+ position:absolute!important;inset:auto 12px 12px 12px!important;width:calc(100% - 24px)!important;height:52px!important;min-height:52px!important;max-height:52px!important;z-index:12!important;padding:0!important;margin:0!important;opacity:0!important;cursor:pointer!important
+}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone.has-photo #imageInput:focus-visible ~ .ink-retake{outline:2px solid var(--studio-accent)!important;outline-offset:2px!important}
+/* Mobile reading scale. Keep the approved clock design and check-in/out colors. */
+html body.bal-ui.ink-copper.studio-v1.ink-checkin #mainCard .dept-badge{font-size:13px!important;line-height:1.5!important}
+html body.bal-ui.ink-copper.studio-v1.ink-checkin #inkHeaderTitle{font-size:23px!important}
+html body.bal-ui.ink-copper.studio-v1 #checkTypeToggle .ct-btn[data-type]{font-size:16px!important;min-height:48px!important;height:48px!important}
+html body.bal-ui.ink-copper.studio-v1 #checkinPage .live-label{font-size:14px!important}
+html body.bal-ui.ink-copper.studio-v1 #liveDate{font-size:14px!important;line-height:1.5!important}
+html body.bal-ui.ink-copper.studio-v1 #checkinPage .field-group.ink-field>label{font-size:16px!important;line-height:1.5!important}
+html body.bal-ui.ink-copper.studio-v1 #inkGpsStatus{font-size:15px!important}
+html body.bal-ui.ink-copper.studio-v1 .studio-gps-meta{font-size:12px!important}
+html body.bal-ui.ink-copper.studio-v1 #inkGpsDistance .studio-gps-value{font-size:21px!important}
+html body.bal-ui.ink-copper.studio-v1 #inkGpsDistance .studio-gps-accuracy{font-size:12px!important;white-space:normal!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsBar[data-ink-gps] #inkGpsVisual{grid-template-columns:40px minmax(0,1fr) minmax(88px,auto)!important;gap:8px!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsBar[data-ink-gps] #inkGpsVisual.studio-no-metric{grid-template-columns:40px minmax(0,1fr)!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTrigger{min-height:66px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTriggerText{font-size:17px!important;line-height:1.45!important}
+html body.bal-ui.ink-copper.studio-v1 #nsTrigger .ns-sublabel{font-size:13px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsStudioChange{font-size:14px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item-name{font-size:17px!important;line-height:1.5!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel .ns-item{min-height:56px!important}
+html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsStudioCount,html body.bal-ui.ink-copper.studio-v1 #nsPanel #nsReloadBtn{font-size:14px!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone #uploadPlaceholder .up-title{font-size:17px!important}
+html body.bal-ui.ink-copper.studio-v1 #uploadZone #uploadPlaceholder .up-sub{font-size:13px!important}
+html body.bal-ui.ink-copper.studio-v1 #submitBtn,html body.bal-ui.ink-copper.studio-v1 #submitBtn.mode-out,html body.bal-ui.ink-copper.studio-v1 #submitBtn.gps-pending{font-size:18px!important;min-height:56px!important}
+html body.bal-ui.ink-copper.studio-v1 #btnReportScanFail{font-size:13px!important;line-height:1.6!important}
+html body.bal-ui.ink-copper.studio-v1{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}
+html body.bal-ui.ink-copper.studio-v1.ink-checkin{padding-bottom:calc(102px + env(safe-area-inset-bottom))!important}
+html body.bal-ui.ink-copper.studio-v1 .tab-nav,html body.bal-ui.ink-copper.studio-v1.ink-checkin .tab-nav{
+ height:calc(78px + env(safe-area-inset-bottom))!important;min-height:calc(78px + env(safe-area-inset-bottom))!important;max-height:none!important;padding-top:7px!important;padding-bottom:calc(7px + env(safe-area-inset-bottom))!important;gap:5px!important
+}
+html body.bal-ui.ink-copper.studio-v1 .tab-nav .tab-btn,html body.bal-ui.ink-copper.studio-v1.ink-checkin .tab-nav .tab-btn{font-size:13.5px!important;font-weight:600!important;line-height:1.35!important;min-height:56px!important;height:56px!important;gap:5px!important;white-space:nowrap!important}
+html body.bal-ui.ink-copper.studio-v1 .tab-nav .tab-btn svg,html body.bal-ui.ink-copper.studio-v1.ink-checkin .tab-nav .tab-btn svg{width:24px!important;height:24px!important}
+html body.bal-ui.ink-copper.studio-v1 #confirmModal .modal-subtitle,html body.bal-ui.ink-copper.studio-v1 #loadingOverlay .loading-subtext,html body.bal-ui.ink-copper.studio-v1 #successOverlay .success-subtitle{font-size:14px!important}
+html body.bal-ui.ink-copper.studio-v1 #confirmModal .shift-detail{font-size:14px!important}
+html body.bal-ui.ink-copper.studio-v1 #confirmModal .shift-detail strong{font-size:15px!important;overflow-wrap:anywhere!important}
+html body.bal-ui.ink-copper.studio-v1 #confirmModal .modal-warn-note{font-size:13px!important}
+html body.bal-ui.ink-copper.studio-v1 #confirmModal #modalCancel,html body.bal-ui.ink-copper.studio-v1 #confirmModal #modalConfirm{font-size:16px!important}
+html body.bal-ui.ink-copper.studio-v1 #historyPage .stat-label{font-size:14px!important}
+html body.bal-ui.ink-copper.studio-v1 #historyPage .search-input,html body.bal-ui.ink-copper.studio-v1 #historyPage .filter-select{font-size:16px!important;min-height:44px!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsLookupPage .gps-tool-title{font-size:18px!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsLookupPage .gps-tool-sub,html body.bal-ui.ink-copper.studio-v1 #gpsLookupPage .gps-input-label{font-size:14px!important;line-height:1.5!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsLookupPage input,html body.bal-ui.ink-copper.studio-v1 #gpsLookupPage button{font-size:16px!important;min-height:44px!important}
+@media(max-width:380px){
+ html body.bal-ui.ink-copper.studio-v1 #checkinPage .field-group.ink-field.studio-photo-field>label{flex-direction:column!important;align-items:flex-start!important;gap:2px!important}
+ html body.bal-ui.ink-copper.studio-v1 #nsTriggerText{font-size:16px!important}
+ html body.bal-ui.ink-copper.studio-v1 #gpsBar[data-ink-gps] #inkGpsVisual{grid-template-columns:34px minmax(0,1fr) minmax(76px,auto)!important;gap:6px!important}
+ html body.bal-ui.ink-copper.studio-v1 #gpsBar[data-ink-gps] #inkGpsVisual.studio-no-metric{grid-template-columns:34px minmax(0,1fr)!important}
+ html body.bal-ui.ink-copper.studio-v1 #inkGpsVisual svg{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important}
+ html body.bal-ui.ink-copper.studio-v1 #inkGpsDistance .studio-gps-value{font-size:19px!important}
+ html body.bal-ui.ink-copper.studio-v1 #inkGpsDistance .studio-gps-accuracy{font-size:11px!important}
+ html body.bal-ui.ink-copper.studio-v1 .tab-nav .tab-btn,html body.bal-ui.ink-copper.studio-v1.ink-checkin .tab-nav .tab-btn{font-size:12.5px!important}
+}
+</style>
+
 </body>
 </html>
