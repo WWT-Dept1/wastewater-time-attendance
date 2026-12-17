@@ -31,7 +31,7 @@
 <script id="release-cache-refresh-v67">
 (function(){
   'use strict';
-  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-themefix-20261217-sage-apricot-receipt';
+  var VERSION='wwt-ui-v7.2-gps-stability-ink-copper-floating-seal-themefix-20261217-sage-apricot-photo-stage';
   try{
     if(localStorage.getItem('wwt_release_version')!==VERSION){
       localStorage.setItem('wwt_release_version',VERSION);
@@ -2658,44 +2658,74 @@ $('photoModalClose').addEventListener('click',function(){$('photoModal').classLi
 $('photoModal').addEventListener('click',function(e){if(e.target===this){this.classList.remove('active');$('photoModalImg').src='';}});
 var sTimer;historySearch.addEventListener('input',function(){clearTimeout(sTimer);sTimer=setTimeout(applyFilter,300);});historyFilter.addEventListener('change',applyFilter);historyTypeFilter.addEventListener('change',applyFilter);btnRefresh.addEventListener('click',function(){historyLoaded=false;allRecords=[];filteredRecs=[];loadHistory();});
 
-// ── Image Upload ──────────────────────────────────────────────
-function resetImage(){try{imageInput.value='';}catch(e){}imageBase64=null;imageMime=null;imageValid=false;origSizeKB=0;compSizeKB=0;photoCapturedTs=null;photoCapturedSource=null;previewWrap.style.display='none';uploadPH.style.display='flex';photoStatus.className='photo-status';photoStatus.innerHTML='';sizeBadge.textContent='';compressProgress.classList.remove('show');setCompProg(0,'0%');uploadZone.classList.remove('required-missing');uploadHint.classList.remove('show');}
+// ── Image Upload ── retain failure preview, protect replacement against stale async results ──
+var photoSelectionGeneration=0,photoPreviewObjectUrl='',photoCompressTimer=null;
+function releasePhotoObjectUrl_(){if(photoPreviewObjectUrl){try{URL.revokeObjectURL(photoPreviewObjectUrl);}catch(e){}photoPreviewObjectUrl='';}}
+function clearPhotoPayload_(){imageBase64=null;imageMime=null;imageValid=false;origSizeKB=0;compSizeKB=0;photoCapturedTs=null;photoCapturedSource=null;}
+function photoFeedback_(cls,title,detail){
+  setPhotoStatus(cls,'<div class="ink-feedback-copy"><strong class="ink-feedback-title">'+escHtml(title)+'</strong>'+(detail?'<span class="ink-feedback-sub">'+escHtml(detail)+'</span>':'')+'</div>');
+}
+function resetImage(){
+  ++photoSelectionGeneration;clearInterval(photoCompressTimer);photoCompressTimer=null;
+  try{imageInput.value='';}catch(e){}releasePhotoObjectUrl_();clearPhotoPayload_();
+  previewImg.removeAttribute('src');previewWrap.style.display='none';uploadPH.style.display='flex';
+  photoStatus.className='photo-status';photoStatus.innerHTML='';sizeBadge.textContent='';
+  compressProgress.classList.remove('show');setCompProg(0,'0%');uploadZone.classList.remove('required-missing');uploadHint.classList.remove('show');
+}
+function invalidatePhotoForRetake_(){
+  ++photoSelectionGeneration;clearInterval(photoCompressTimer);photoCompressTimer=null;clearPhotoPayload_();
+  try{imageInput.value='';}catch(e){}
+  compressProgress.classList.remove('show');setCompProg(0,'0%');previewBadge.textContent='ไม่ผ่าน';
+  photoFeedback_('fail','ภาพเกิน 5 นาที','กรุณาถ่ายภาพหน้างานใหม่');
+  uploadHint.classList.remove('show');
+}
 imageInput.addEventListener('change',function(){
   var file=this.files&&this.files[0];if(!file)return;
+  var generation=++photoSelectionGeneration;
+  clearInterval(photoCompressTimer);photoCompressTimer=null;releasePhotoObjectUrl_();clearPhotoPayload_();
+  compressProgress.classList.remove('show');setCompProg(0,'0%');uploadZone.classList.remove('required-missing');uploadHint.classList.remove('show');
   try{sessionStorage.removeItem('wwt_camera_active_v63');}catch(e){}
   document.documentElement.classList.remove('camera-returning');
   origSizeKB=Math.round(file.size/1024);
-  previewWrap.style.display='block';uploadPH.style.display='none';previewBadge.textContent='⏱ กำลังตรวจสอบ...';sizeBadge.textContent=origSizeKB+' KB';
-  /* v6.3 Android: show the captured photo immediately. Previously the <img> stayed blank
-     until EXIF validation + canvas compression finished, which can take several seconds on Android. */
-  var instantPreviewUrl='';
-  try{
-    instantPreviewUrl=URL.createObjectURL(file);
-    previewImg.src=instantPreviewUrl;
-  }catch(e){}
-  setPhotoStatus('warn','⏳ กำลังตรวจสอบและบีบอัด...');
+  previewWrap.style.display='block';uploadPH.style.display='none';previewBadge.textContent='กำลังตรวจสอบ';sizeBadge.textContent=origSizeKB+' KB';
+  previewImg.removeAttribute('src');
+  try{photoPreviewObjectUrl=URL.createObjectURL(file);previewImg.src=photoPreviewObjectUrl;}catch(e){}
+  photoFeedback_('warn','กำลังตรวจสอบภาพ','กรุณารอสักครู่');
+  function failPhoto(title,detail){
+    if(generation!==photoSelectionGeneration)return;
+    clearInterval(photoCompressTimer);photoCompressTimer=null;clearPhotoPayload_();
+    compressProgress.classList.remove('show');setCompProg(0,'0%');
+    previewBadge.textContent='ไม่ผ่าน';photoFeedback_('fail',title,detail);
+    uploadHint.classList.remove('show');try{imageInput.value='';}catch(e){}
+  }
   readExifDate(file).then(function(exif){
+    if(generation!==photoSelectionGeneration)return;
     var fr=validatePhoto(file,exif);
-    if(!fr.pass){showToast('❌ '+fr.reasons[0],'error',7000);setPhotoStatus('fail','🚫 <strong>ไม่ผ่านการตรวจสอบ:</strong><br>'+fr.reasons.map(function(r){return '• '+r;}).join('<br>'));previewBadge.textContent='❌ ไม่ผ่าน';setTimeout(function(){if(instantPreviewUrl){try{URL.revokeObjectURL(instantPreviewUrl);}catch(e){} instantPreviewUrl='';}resetImage();setPhotoStatus('fail','🚫 กรุณาถ่ายภาพใหม่ (ต้องเป็นภาพล่าสุดไม่เกิน 5 นาที)');uploadZone.classList.add('required-missing');uploadHint.classList.add('show');},2500);return;}
+    if(!fr.pass){
+      var reason=String(fr.reasons[0]||'กรุณาถ่ายภาพใหม่');
+      if(reason.indexOf('อนุญาตไม่เกิน 5 นาที')!==-1)failPhoto('ภาพเกิน 5 นาที','กรุณาถ่ายภาพหน้างานใหม่');
+      else if(reason.indexOf('ไฟล์เล็กเกินไป')!==-1)failPhoto('ขนาดไฟล์ต่ำเกินไป','กรุณาถ่ายภาพใหม่ให้มีขนาดอย่างน้อย 10 KB');
+      else failPhoto('ไม่ผ่านการตรวจสอบ',reason);
+      return;
+    }
     if(exif.hasExif&&exif.shootTime){photoCapturedTs=exif.shootTime;photoCapturedSource='exif';}
     else{photoCapturedTs=file.lastModified;photoCapturedSource='lastModified';}
     compressProgress.classList.add('show');setCompProg(10,'เริ่ม...');
-    var pt=setInterval(function(){var c=parseFloat(compressBar.style.width)||10;if(c<80)setCompProg(c+5,Math.round(c+5)+'%');},120);
-    compressImage(file).then(function(res){
-      clearInterval(pt);setCompProg(100,'เสร็จ ✓');
+    return compressImage(file).then(function(res){
+      if(generation!==photoSelectionGeneration)return;
+      setCompProg(100,'เสร็จ ✓');
       imageBase64=res.base64;imageMime=res.mime;compSizeKB=res.sizeKB;imageValid=true;
-      previewImg.src=res.dataURL;
-      if(instantPreviewUrl){try{URL.revokeObjectURL(instantPreviewUrl);}catch(e){} instantPreviewUrl='';}
+      previewImg.src=res.dataURL;releasePhotoObjectUrl_();
       var ratio=origSizeKB>0?Math.round((1-compSizeKB/origSizeKB)*100):0;
-      sizeBadge.textContent=compSizeKB+' KB'+(ratio>0?' (-'+ratio+'%)':'');
-      previewBadge.textContent='✅ ผ่านแล้ว';
-      setTimeout(function(){compressProgress.classList.remove('show');},1200);
-      var lines=['✅ <strong>ผ่านการตรวจสอบ</strong> (ภาพใหม่ถ่ายไว้ไม่เกิน 5 นาที)'];
-      if(res.widthOut>0)lines.push('🗜️ '+origSizeKB+' KB → '+compSizeKB+' KB | '+res.widthOut+'×'+res.heightOut+'px');
-      else lines.push('📦 ขนาด: '+compSizeKB+' KB');
-      if(exif.hasExif&&exif.shootTime)lines.push('📷 EXIF: ถ่ายเมื่อ '+Math.round((Date.now()-exif.shootTime)/1000)+' วิที่แล้ว');
-      setPhotoStatus('ok',lines.join('<br>'));uploadZone.classList.remove('required-missing');uploadHint.classList.remove('show');
-    }).catch(function(e){clearInterval(pt);compressProgress.classList.remove('show');if(instantPreviewUrl){try{URL.revokeObjectURL(instantPreviewUrl);}catch(ee){} instantPreviewUrl='';}showToast('❌ ประมวลผลรูปไม่สำเร็จ: '+e.message,'error',6000);resetImage();setPhotoStatus('fail','🚫 '+e.message);});
+      sizeBadge.textContent=compSizeKB+' KB'+(ratio>0?' · ลด '+ratio+'%':'');
+      previewBadge.textContent='ผ่านการตรวจสอบ';
+      compressProgress.classList.remove('show');
+      photoFeedback_('ok','ภาพพร้อมบันทึก','ตรวจสอบเวลาไม่เกิน 5 นาทีแล้ว');
+      uploadZone.classList.remove('required-missing');uploadHint.classList.remove('show');
+    });
+  }).catch(function(e){
+    if(generation!==photoSelectionGeneration)return;
+    failPhoto('ประมวลผลภาพไม่สำเร็จ',String(e&&e.message||'กรุณาถ่ายภาพใหม่'));
   });
 });
 $('removeImg').addEventListener('click',function(e){e.stopPropagation();resetImage();});
@@ -2872,11 +2902,11 @@ function handleSubmit(){
     showToast('⏳ กำลังเตรียม Device ID กรุณากดบันทึกอีกครั้งใน 1 วินาที','',2200);
     return;
   }
-  if(!imageBase64||!imageValid){auditIfIdentified_(!imageBase64?'PHOTO_MISSING':'PHOTO_INVALID',!imageBase64?'ยังไม่ได้ถ่ายภาพหน้างาน':'รูปภาพไม่ผ่านการตรวจสอบ');uploadZone.classList.add('required-missing');uploadHint.classList.add('show');showToast(!imageBase64?'📸 กรุณาถ่ายภาพก่อนบันทึก':'❌ รูปไม่ผ่านการตรวจสอบ','error',5000);uploadZone.scrollIntoView({behavior:'smooth',block:'center'});return;}
+  if(!imageBase64||!imageValid){auditIfIdentified_(!imageBase64?'PHOTO_MISSING':'PHOTO_INVALID',!imageBase64?'ยังไม่ได้ถ่ายภาพหน้างาน':'รูปภาพไม่ผ่านการตรวจสอบ');uploadZone.classList.add('required-missing');uploadHint.classList.add('show');showToast(photoStatus.classList.contains('warn')?'กำลังตรวจสอบรูปภาพ กรุณารอสักครู่':photoStatus.classList.contains('fail')?'กรุณาถ่ายภาพใหม่':!imageBase64?'กรุณาถ่ายภาพก่อนบันทึก':'รูปไม่ผ่านการตรวจสอบ','error',5000);uploadZone.scrollIntoView({behavior:'smooth',block:'center'});return;}
   if(!photoCapturedTs){auditIfIdentified_('PHOTO_TIMESTAMP_MISSING','ไม่พบเวลาที่ถ่ายภาพ');uploadZone.classList.add('required-missing');uploadHint.classList.add('show');showToast('❌ ไม่พบเวลาที่ถ่ายภาพ กรุณาถ่ายภาพใหม่','error',6000);uploadZone.scrollIntoView({behavior:'smooth',block:'center'});return;}
   var photoAgeNow=Date.now()-photoCapturedTs;
   if(photoAgeNow>PHOTO_MAX_AGE_MS){
-    resetImage();
+    invalidatePhotoForRetake_();
     uploadZone.classList.add('required-missing');uploadHint.classList.add('show');
     auditIfIdentified_('PHOTO_EXPIRED','ภาพเก่าเกิน 5 นาทีตอนกดบันทึก','ageMs='+photoAgeNow);
     showToast('⏰ ภาพเก่าเกิน 5 นาทีแล้ว กรุณาถ่ายภาพใหม่','error',7000);
@@ -2899,7 +2929,7 @@ function handleSubmit(){
     dn=Number(gpsDistNow_().toFixed(1));
     var ageAtConfirm=Date.now()-photoCapturedTs;
     if(ageAtConfirm>PHOTO_MAX_AGE_MS){
-      resetImage();
+      invalidatePhotoForRetake_();
       uploadZone.classList.add('required-missing');uploadHint.classList.add('show');
       auditIfIdentified_('PHOTO_EXPIRED_AT_CONFIRM','ภาพหมดอายุระหว่างรอยืนยัน','ageMs='+ageAtConfirm);
       showToast('⏰ ภาพเก่าเกิน 5 นาทีแล้ว กรุณาถ่ายภาพใหม่แล้วลองอีกครั้ง','error',7000);
@@ -7319,16 +7349,30 @@ html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOve
     ph.querySelector('.up-sub').textContent='ภาพถ่ายหน้างานไม่เกิน 5 นาที';
     if(captureIcon){var captureHead=make('div','ink-capture-head');captureIcon.setAttribute('width','24');captureIcon.setAttribute('height','24');captureIcon.setAttribute('aria-hidden','true');ph.insertBefore(captureHead,captureIcon);captureHead.appendChild(captureIcon);captureHead.appendChild(captureTitle);}
     input.setAttribute('aria-label','เปิดกล้องถ่ายภาพหน้างาน');
-    var photoTitle=make('div','ink-preview-title','ภาพหน้างาน');preview.appendChild(photoTitle);
-    var retake=make('span','ink-camera-cta ink-retake','ถ่ายใหม่');preview.appendChild(retake);
-    byId('removeImg').setAttribute('aria-label','ลบภาพที่ถ่าย');byId('removeImg').setAttribute('title','ลบภาพที่ถ่าย');
-    // The transparent original file input is the only camera trigger. No synthetic/double click.
+    var photoTitle=make('div','ink-preview-title','ภาพถ่ายหน้างาน');
+    var photoHeader=make('div','ink-photo-head'),headCopy=make('div','ink-photo-head-copy'),photoStage=make('div','ink-photo-stage');
+    var remove=byId('removeImg'),photo=byId('previewImg'),photoState=byId('photoStatus'),hint=byId('uploadHint');
+    headCopy.appendChild(photoTitle);headCopy.appendChild(byId('sizeBadge'));photoHeader.appendChild(headCopy);photoHeader.appendChild(remove);
+    preview.insertBefore(photoHeader,preview.firstChild);preview.appendChild(photoStage);photoStage.appendChild(photo);
+    photo.setAttribute('alt','ภาพถ่ายหน้างานที่เลือก');
+    remove.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    remove.setAttribute('aria-label','ลบภาพที่ถ่าย');remove.setAttribute('title','ลบภาพที่ถ่าย');
+    var feedback=make('div','ink-photo-feedback');
+    zone.appendChild(feedback);feedback.appendChild(photoState);feedback.appendChild(hint);
+    photoState.setAttribute('role','status');photoState.setAttribute('aria-live','polite');
+    hint.innerHTML='<div class="ink-feedback-copy"><strong class="ink-feedback-title">ยังไม่มีภาพที่พร้อมบันทึก</strong><span class="ink-feedback-sub">กรุณาถ่ายภาพหน้างานใหม่ภายใน 5 นาที</span></div>';
+    var retake=make('div','ink-camera-cta ink-retake');
+    retake.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10H2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>ถ่ายภาพใหม่</span>';
+    zone.appendChild(retake);
+    // Keep the original native camera input. It covers the empty capture pad or only the retake action.
     function syncPhoto(){
-      var s=byId('photoStatus'),ok=s.classList.contains('ok'),fail=s.classList.contains('fail');
-      preview.classList.toggle('ink-photo-valid',ok);preview.classList.toggle('ink-photo-failed',fail);
-      photoTitle.textContent=ok?'ถ่ายภาพเรียบร้อย':fail?'กรุณาถ่ายภาพใหม่':'กำลังตรวจสอบภาพ';
+      var visible=preview.style.display==='block',active=photoState.classList.contains('ok')||photoState.classList.contains('warn')||photoState.classList.contains('fail');
+      zone.classList.toggle('has-photo',visible);zone.classList.toggle('photo-feedback-active',active);
+      input.setAttribute('aria-label',visible?'ถ่ายภาพหน้างานใหม่':'เปิดกล้องถ่ายภาพหน้างาน');
     }
-    syncPhoto();if(window.MutationObserver)new MutationObserver(syncPhoto).observe(byId('photoStatus'),{attributes:true,attributeFilter:['class']});
+    syncPhoto();if(window.MutationObserver){
+      var observer=new MutationObserver(syncPhoto);observer.observe(photoState,{attributes:true,attributeFilter:['class']});observer.observe(preview,{attributes:true,attributeFilter:['style']});
+    }
     // Visual-only motion mirrors the actual GPS result. Original gpsMsg/gpsDist remain unchanged for audit and accessibility.
     var gps=byId('gpsBar'),msg=byId('gpsMsg'),dist=byId('gpsDist');
     var visual=make('div','');visual.id='inkGpsVisual';visual.setAttribute('aria-hidden','true');
@@ -7524,6 +7568,60 @@ html body.bal-ui.ink-copper #successOverlay:has(.success-header.mode-out) .ink-s
 html body.bal-ui.ink-copper #successOverlay:has(.success-header.mode-out) .ink-autoclose-fill{background:#a45e36!important}
 @media(max-width:350px){html body.bal-ui.ink-copper #confirmModal .modal-header{padding:13px 12px 11px!important}html body.bal-ui.ink-copper #confirmModal .modal-body{padding:0 12px 12px!important}html body.bal-ui.ink-copper #confirmModal .shift-detail{padding:8px 1px}}
 @media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper #checkTypeToggle::before,html body.bal-ui.ink-copper,html body.bal-ui.ink-copper #mainCard,html body.bal-ui.ink-copper #checkTypeToggle,html body.bal-ui.ink-copper #checkTypeToggle .ct-btn,html body.bal-ui.ink-copper #uploadPlaceholder,html body.bal-ui.ink-copper #submitBtn,html body.bal-ui.ink-copper #tabCheckin,html body.bal-ui.ink-copper #nsAvatar{transition:none!important}html body.bal-ui.ink-copper #confirmModal .modal-box,html body.bal-ui.ink-copper #loadingOverlay .loading-card,html body.bal-ui.ink-copper #loadingOverlay .shift-orbit .orbit-slide,html body.bal-ui.ink-copper #loadingOverlay .shift-wait span{animation:none!important}}
+</style>
+
+<style id="shift-photo-stage-v2">
+/* Native camera input remains the sole capture control. All rules scoped to attendance. */
+html body.bal-ui.ink-copper #uploadZone{
+ --photo-ink:var(--shift-ink,#3f4b44);--photo-muted:var(--shift-muted,#6b7970);--photo-line:var(--shift-line,#e0e7de);--photo-soft:var(--shift-soft,#eaf0e8);--photo-accent:var(--shift-accent,#587568);--photo-tint:var(--shift-tint,#f3f7f1);
+ box-sizing:border-box!important;width:100%!important;background:#fff!important;border:1px solid var(--photo-line)!important;border-radius:16px!important;overflow:hidden!important;min-width:0!important;box-shadow:none!important;cursor:default!important;outline:none!important;animation:none!important;
+}
+html body.bal-ui.ink-copper #uploadZone.required-missing{border-color:var(--photo-line)!important;outline:none!important;box-shadow:none!important;animation:none!important}
+html body.bal-ui.ink-copper #uploadZone.has-photo{padding:12px!important}
+html body.bal-ui.ink-copper #uploadZone #uploadPlaceholder{padding:23px 12px!important;min-height:131px!important;background:var(--photo-tint)!important;gap:8px!important}
+html body.bal-ui.ink-copper #uploadZone #uploadPlaceholder .ink-capture-head{flex-direction:column!important;gap:9px!important}
+html body.bal-ui.ink-copper #uploadZone #uploadPlaceholder svg{width:31px!important;height:31px!important;min-width:31px!important;min-height:31px!important;max-width:31px!important;max-height:31px!important;stroke:var(--photo-accent)!important}
+html body.bal-ui.ink-copper #uploadZone #uploadPlaceholder .up-title{font-size:15px!important;color:var(--photo-accent)!important}
+html body.bal-ui.ink-copper #uploadZone #uploadPlaceholder .up-sub{font-size:11px!important;color:var(--photo-muted)!important;line-height:1.5!important}
+html body.bal-ui.ink-copper #uploadZone #preview-wrap{box-sizing:border-box!important;display:none!important;position:relative!important;min-height:0!important;height:auto!important;max-height:none!important;width:100%!important;max-width:100%!important;min-width:0!important;background:transparent!important;padding:0!important;gap:10px!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important}
+html body.bal-ui.ink-copper #uploadZone #preview-wrap[style*="block"]{display:flex!important;flex-direction:column!important;align-items:stretch!important}
+html body.bal-ui.ink-copper #uploadZone .ink-photo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+html body.bal-ui.ink-copper #uploadZone .ink-photo-head-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
+html body.bal-ui.ink-copper #uploadZone .ink-preview-title{font-size:14px!important;line-height:1.45!important;font-weight:700!important;color:var(--photo-ink)!important;margin:0!important}
+html body.bal-ui.ink-copper #uploadZone #sizeBadge{position:static!important;inset:auto!important;display:block!important;width:auto!important;max-width:none!important;padding:0!important;margin:0!important;font-size:11px!important;line-height:1.45!important;font-weight:500!important;color:var(--photo-muted)!important;background:none!important;box-shadow:none!important;border:0!important;white-space:normal!important}
+html body.bal-ui.ink-copper #uploadZone #sizeBadge:empty{display:none!important}
+html body.bal-ui.ink-copper #uploadZone #removeImg{box-sizing:border-box!important;position:static!important;inset:auto!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;max-width:44px!important;max-height:44px!important;display:grid!important;place-items:center!important;border-radius:12px!important;background:#fff!important;color:var(--photo-muted)!important;border:1px solid var(--photo-line)!important;box-shadow:none!important;backdrop-filter:none!important;font-size:0!important;padding:0!important;z-index:15!important;flex:0 0 44px}
+html body.bal-ui.ink-copper #uploadZone #removeImg svg{width:18px!important;height:18px!important;max-width:18px!important;max-height:18px!important;stroke:currentColor!important}
+html body.bal-ui.ink-copper #uploadZone .ink-photo-stage{box-sizing:border-box;display:grid;place-items:center;position:relative;overflow:hidden;width:100%;height:clamp(180px,52vw,260px);min-width:0;border-radius:12px;border:1px solid var(--photo-line);background:var(--photo-tint)}
+html body.bal-ui.ink-copper #uploadZone #previewImg{display:block!important;box-sizing:border-box!important;position:static!important;grid-row:auto!important;grid-column:auto!important;width:100%!important;height:100%!important;max-height:100%!important;min-height:0!important;max-width:100%!important;min-width:0!important;object-fit:contain!important;object-position:center!important;content-visibility:visible!important;border-radius:0!important;margin:0!important;padding:0!important}
+html body.bal-ui.ink-copper #uploadZone #previewBadge{display:none!important}
+html body.bal-ui.ink-copper #uploadZone .ink-photo-feedback{display:flex;flex-direction:column;gap:0;min-width:0}
+html body.bal-ui.ink-copper #uploadZone .ink-photo-feedback:empty{display:none!important}
+html body.bal-ui.ink-copper #uploadZone #photoStatus,html body.bal-ui.ink-copper #uploadZone #uploadHint{display:none!important}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.ok,html body.bal-ui.ink-copper #uploadZone #photoStatus.warn,html body.bal-ui.ink-copper #uploadZone #photoStatus.fail,html body.bal-ui.ink-copper #uploadZone #uploadHint.show{
+ --notice:#64766a;--notice-bg:#f0f5ef;--notice-border:#dbe7da;
+ box-sizing:border-box!important;display:grid!important;grid-template-columns:22px minmax(0,1fr)!important;align-items:start!important;gap:0 9px!important;margin:10px 0 0!important;padding:10px 11px!important;border:1px solid var(--notice-border)!important;border-radius:11px!important;background:var(--notice-bg)!important;color:var(--notice)!important;box-shadow:none!important;font-size:12px!important;font-weight:400!important;line-height:1.5!important;white-space:normal!important;overflow-wrap:anywhere!important;
+}
+html body.bal-ui.ink-copper #uploadZone:not(.has-photo) #photoStatus,html body.bal-ui.ink-copper #uploadZone:not(.has-photo) #uploadHint{margin:10px 12px 12px!important}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.fail,html body.bal-ui.ink-copper #uploadZone #uploadHint.show{--notice:#a04742;--notice-bg:#fcf2ef;--notice-border:#f1ded9}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.ok{--notice:#267254;--notice-bg:#eff7f1;--notice-border:#dcece0}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.warn{--notice:#866d46;--notice-bg:#fbf6eb;--notice-border:#eee4d2}
+html body.bal-ui.ink-copper #uploadZone #photoStatus .ink-feedback-copy,html body.bal-ui.ink-copper #uploadZone #uploadHint .ink-feedback-copy{min-width:0}
+html body.bal-ui.ink-copper #uploadZone .ink-feedback-title{display:block;font-size:12.5px!important;font-weight:700!important;line-height:1.45!important;color:var(--notice)!important}
+html body.bal-ui.ink-copper #uploadZone .ink-feedback-sub{display:block;font-size:11.5px!important;font-weight:400!important;line-height:1.5!important;color:var(--notice)!important;margin-top:2px}
+html body.bal-ui.ink-copper #uploadZone #photoStatus::before,html body.bal-ui.ink-copper #uploadZone #uploadHint::before{content:""!important;display:grid!important;place-items:center;width:20px;height:20px;box-sizing:border-box;border:1.4px solid currentColor;border-radius:50%;font-size:14px;font-weight:700;line-height:1;align-self:start;grid-column:1;grid-row:1}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.ok::before{content:"✓"!important}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.fail::before,html body.bal-ui.ink-copper #uploadZone #uploadHint::before{content:"!"!important}
+html body.bal-ui.ink-copper #uploadZone #photoStatus.warn::before{border-color:var(--notice-border);border-top-color:currentColor;animation:inkPhotoVerify .95s linear infinite}
+@keyframes inkPhotoVerify{to{transform:rotate(360deg)}}
+html body.bal-ui.ink-copper #uploadZone.photo-feedback-active #uploadHint{display:none!important}
+html body.bal-ui.ink-copper #uploadZone .ink-retake{display:none!important}
+html body.bal-ui.ink-copper #uploadZone.has-photo .ink-retake{display:flex!important;box-sizing:border-box!important;align-items:center!important;justify-content:center!important;width:100%!important;height:48px!important;min-height:48px!important;max-height:48px!important;margin:10px 0 0!important;gap:8px!important;padding:0 10px!important;border-radius:11px!important;border:1px solid var(--photo-line)!important;background:var(--photo-soft)!important;color:var(--photo-accent)!important;font-size:14px!important;font-weight:700!important;line-height:1.3!important;pointer-events:none!important}
+html body.bal-ui.ink-copper #uploadZone.has-photo .ink-retake svg{display:block!important;flex:none;width:19px!important;height:19px!important;max-width:19px!important;max-height:19px!important;stroke:currentColor!important}
+html body.bal-ui.ink-copper #uploadZone.has-photo #imageInput{position:absolute!important;inset:auto 12px 12px 12px!important;width:calc(100% - 24px)!important;height:48px!important;min-height:48px!important;max-height:48px!important;z-index:12!important;opacity:0!important;padding:0!important;margin:0!important;cursor:pointer!important}
+html body.bal-ui.ink-copper #uploadZone.has-photo:focus-within .ink-retake{outline:2px solid var(--photo-accent);outline-offset:1px}
+html body.bal-ui.ink-copper #uploadZone #removeImg:focus-visible{outline:2px solid var(--photo-accent)!important;outline-offset:1px!important}
+@media(prefers-reduced-motion:reduce){html body.bal-ui.ink-copper #uploadZone #photoStatus.warn::before{animation:none!important}}
 </style>
 
 </body>
