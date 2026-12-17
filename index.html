@@ -2038,7 +2038,7 @@ function callServer(action,payload,onOk,onErr){
       .withFailureHandler(function(e){onErr((e&&e.message)||String(e));});
     if(action==='saveRecord') runner.saveRecord(payload);
     else if(action==='getRecords') runner.getRecords();
-    else if(action==='getStaffNames') runner.getStaffNames();
+    else if(action==='getStaffNames') runner.getStaffNames(payload);
     else if(action==='saveStaffName') runner.saveStaffName(payload);
     else if(action==='deleteStaffName') runner.deleteStaffName(payload);
     else if(action==='getTodayStatus') runner.getTodayStatus();
@@ -2222,7 +2222,7 @@ $('nsTrigger').addEventListener('pointerdown',function(e){e.stopPropagation();},
 $('nsTrigger').addEventListener('click',function(e){e.stopPropagation();if(NS.isOpen)nsClose();else nsOpen();});
 document.addEventListener('pointerdown',function(e){if(!NS.isOpen)return;var wrap=$('nameSelector');if(wrap&&!wrap.contains(e.target))nsClose();},true);
 $('nsReloadBtn').addEventListener('pointerdown',function(e){e.stopPropagation();},true);
-$('nsReloadBtn').addEventListener('click',function(e){e.stopPropagation();nsLoadFromServer(null);});
+$('nsReloadBtn').addEventListener('click',function(e){e.stopPropagation();nsLoadFromServer(null,true);});
 $('nsShowAdd').addEventListener('pointerdown',function(e){e.stopPropagation();},true);
 $('nsShowAdd').addEventListener('click',function(e){e.stopPropagation();showPinModal('เพิ่มรายชื่อพนักงานใหม่',function(){NS.addOpen=true;$('nsAddForm').style.display='block';$('nsNewFirst').value='';$('nsNewLast').value='';setTimeout(function(){$('nsNewFirst').focus();},60);});});
 $('nsAddCancel').addEventListener('pointerdown',function(e){e.stopPropagation();},true);
@@ -5370,7 +5370,6 @@ body.bal-ui #nsAddForm{display:none!important;}
 <script id="studio-staff-selector-v2">
 (function(){
   var savedScrollY=0;
-  var collator=new Intl.Collator('th',{sensitivity:'base',numeric:true});
   var person='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2z"/></svg>';
   function norm(v){return String(v||'').normalize('NFC').toLocaleLowerCase('th').trim().replace(/\s+/g,' ');}
   function filter(q){
@@ -5378,7 +5377,7 @@ body.bal-ui #nsAddForm{display:none!important;}
     return NS.names.map(function(n,i){return {n:n,i:i};}).filter(function(o){
       var full=norm(o.n.firstName+' '+o.n.lastName);
       return terms.every(function(term){return full.indexOf(term)!==-1;});
-    }).sort(function(a,b){return collator.compare(a.n.firstName,b.n.firstName)||collator.compare(a.n.lastName,b.n.lastName)||a.i-b.i;});
+    }); // Preserve Google Sheets row order, including filtered results.
   }
   function render(){
     var list=$('nsList'),q=NS.query.trim(),filtered=filter(q),count=$('nsStudioCount');
@@ -7004,6 +7003,7 @@ html body.bal-ui.camera-returning *{transition-duration:.01ms!important;animatio
   var inFlight=false;
   var waiters=[];
   var firstWarmDone=false;
+  var pendingForce=false;
 
   function readCache(){
     try{
@@ -7031,33 +7031,36 @@ html body.bal-ui.camera-returning *{transition-duration:.01ms!important;animatio
   function requestStaff(opts){
     opts=opts||{};
     if(opts.onDone)waiters.push(opts.onDone);
-    if(inFlight)return;
+    if(inFlight){if(opts.forceRefresh)pendingForce=true;return;}
     inFlight=true;
     var attempts=0;
 
-    function doneSuccess(res){
+    function finishRequest(){
       inFlight=false;
+      if(pendingForce){pendingForce=false;requestStaff({forceRefresh:true});return;}
+      finishWaiters();
+    }
+    function doneSuccess(res){
       if(res&&res.success&&Array.isArray(res.names)){
         writeCache(res.names);
         applyNames(res.names,res.names.length+' คน');
       }
-      finishWaiters();
+      finishRequest();
     }
     function fail(err){
       attempts++;
       if(attempts<2 && navigator.onLine!==false){
         setTimeout(function(){
-          callServer('getStaffNames',{forceRefresh:false},doneSuccess,fail);
+          callServer('getStaffNames',{forceRefresh:!!opts.forceRefresh},doneSuccess,fail);
         },500);
         return;
       }
-      inFlight=false;
-      finishWaiters();
+      finishRequest();
     }
     callServer('getStaffNames',{forceRefresh:!!opts.forceRefresh},doneSuccess,fail);
   }
 
-  window.nsLoadFromServer=function(onDone){
+  window.nsLoadFromServer=function(onDone,forceRefresh){
     var btn=document.getElementById('nsReloadBtn'), list=document.getElementById('nsList');
     var cached=readCache();
 
@@ -7083,7 +7086,7 @@ html body.bal-ui.camera-returning *{transition-duration:.01ms!important;animatio
     },4500);
 
     requestStaff({
-      forceRefresh:false,
+      forceRefresh:forceRefresh===true,
       onDone:function(){
         if(!uiDone){
           clearTimeout(uiTimer);
