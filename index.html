@@ -2346,6 +2346,23 @@ function evaluateGpsFix_(){
   setGpsUI('fail','อยู่นอกพื้นที่',detail+gpsCoordsInline_(),'OUTSIDE_ALLOWED_AREA');
   gpsRetryButton_(true,false);
 }
+// v7.7 optional foreground audit: no extra GPS requests and no change to readiness.
+// Only bounded recent samples are sent with a save; no additional localStorage or background tracking.
+var gpsAuditSamplesV77_=[];
+function recordGpsAuditSampleV77_(pos){
+  try{
+    var t=Number(pos.timestamp),c=pos.coords;
+    gpsAuditSamplesV77_=gpsAuditSamplesV77_.filter(function(p){return p[0]>=t-60000&&p[0]<t;});
+    gpsAuditSamplesV77_.push([t,c.latitude,c.longitude,c.accuracy]);
+    if(gpsAuditSamplesV77_.length>8)gpsAuditSamplesV77_=gpsAuditSamplesV77_.slice(-8);
+  }catch(_){}
+}
+function getGpsAuditSamplesV77_(){
+  try{
+    var t=Number(currentGpsTs);
+    return gpsAuditSamplesV77_.filter(function(p){return p[0]>=t-60000&&p[0]<=t;}).map(function(p){return p.slice();});
+  }catch(_){return [];}
+}
 function onGpsSuccess(pos){
   if(document.hidden||gpsPermissionBlocked)return;
   if(!validGpsSample_(pos)){
@@ -2356,6 +2373,7 @@ function onGpsSuccess(pos){
   if(lastPosition&&Number(pos.timestamp)<Number(lastPosition.timestamp))return;
   var c=pos.coords;
   lastPosition=pos;currentGpsTs=Number(pos.timestamp);
+  recordGpsAuditSampleV77_(pos);
   currentLat=c.latitude;currentLng=c.longitude;currentAcc=c.accuracy;
   currentAlt=c.altitude==null?null:c.altitude;currentSpeed=c.speed==null?null:c.speed;currentHeading=c.heading==null?null:c.heading;
   clearTimeout(gpsRestartTimer);gpsRestartTimer=null;gpsAttempt=0;
@@ -2430,7 +2448,7 @@ function resumeGps_(){
 }
 startGps();
 document.addEventListener('visibilitychange',function(){
-  if(document.hidden){stopGpsWatch_();clearGpsFix_();setGpsUI('checking','กำลังรับ GPS','จะตรวจใหม่เมื่อกลับหน้าเว็บ','GPS_SEARCHING');}
+  if(document.hidden){gpsAuditSamplesV77_=[];stopGpsWatch_();clearGpsFix_();setGpsUI('checking','กำลังรับ GPS','จะตรวจใหม่เมื่อกลับหน้าเว็บ','GPS_SEARCHING');}
   else setTimeout(resumeGps_,100);
 });
 window.addEventListener('pageshow',function(e){if(e.persisted)setTimeout(resumeGps_,100);});
@@ -2875,6 +2893,7 @@ function copyGpsIntoPayload_(payload){
   payload.altitude=currentAlt;payload.speed=currentSpeed;payload.heading=currentHeading;
   payload.gpsTimestamp=currentGpsTs;payload.distance=Number(gpsDistNow_().toFixed(1));
   payload.mockDetectedClient=isMockDetected;
+  payload.gpsAuditSamples=getGpsAuditSamplesV77_();
   payload.noGpsData=(currentAlt===null&&currentSpeed===null);
   return true;
 }
@@ -2956,6 +2975,7 @@ function handleSubmit(){
       speed         : currentSpeed,
       heading       : currentHeading,
       gpsTimestamp  : currentGpsTs,
+      gpsAuditSamples: getGpsAuditSamplesV77_(),
       distance      : dn,
       mockDetectedClient : false,
       noGpsData     : (currentAlt === null && currentSpeed === null),
@@ -2968,7 +2988,7 @@ function handleSubmit(){
       bfHash        : currentBfHash,
       userAgent     : (navigator.userAgent || '').substring(0, 200),
       platform      : getPlatform(),
-      frontendBuild : 'v7.2-gps-stability-20261216',
+      frontendBuild : 'v7.7-gps-audit-20261217',
       requestId     : ['scan-v7',currentDeviceId||'no-device',fn,ln,currentCheckType,String(photoCapturedTs||'')].join('|')
     };
 
