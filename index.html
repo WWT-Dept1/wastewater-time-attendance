@@ -2028,7 +2028,7 @@ $('pinModal').addEventListener('click',function(e){if(e.target===this)this.class
 // ── Server Call (v5.5 External Frontend Ready) ─────────────────
 // หน้าเว็บนี้สามารถนำไป Host ภายนอก Apps Script ได้โดยตรง
 // จึงไม่มีแถบ "แอปพลิเคชันนี้สร้างโดยผู้ใช้ Google Apps Script" ด้านบน
-var API_URL = 'https://script.google.com/macros/s/AKfycbxK10QQK2iSsuhbgAAwhAJ4Ql6ubYq2qfMwnBrCZ9zXe_rV7ENgjF8yQ4rOQ9npX3gcOw/exec';
+var API_URL = 'https://script.google.com/macros/s/AKfycbwt9n1yS2-f_TuHby_ZDFaLvwnYtS4qVVPB3RXtRI0QigK4dck0lOrvW-DOnlp89vTgPQ/exec';
 
 function callServer(action,payload,onOk,onErr){
   // ยังรองรับการเปิดภายใน Apps Script เดิม เพื่อใช้ทดสอบ/ย้อนกลับได้
@@ -2467,7 +2467,7 @@ if(navigator.permissions&&navigator.permissions.query){
 }
 
 // ── Image Compress ────────────────────────────────────────────
-function compressImage(file){return new Promise(function(resolve,reject){
+function compressImage(file,readyPreview){return new Promise(function(resolve,reject){
   var MAX_W=IMG_MAX_W||1280, MAX_H=IMG_MAX_H||1280;
   var settled=false;
   function fail(msg){if(settled)return;settled=true;reject(new Error(msg));}
@@ -2510,15 +2510,15 @@ function compressImage(file){return new Promise(function(resolve,reject){
     }catch(e){fail('บีบอัดรูปไม่สำเร็จ');}
   }
 
-  function drawSource(source,w,h){
+  function drawSource(source,w,h,onDecodeFail){
     w=Number(w)||0;h=Number(h)||0;
-    if(w<1||h<1){try{if(source&&source.close)source.close();}catch(e){} fail('อ่านขนาดรูปไม่ได้ กรุณาถ่ายใหม่');return;}
+    if(w<1||h<1){try{if(source&&source.close)source.close();}catch(e){} if(onDecodeFail)onDecodeFail();else fail('อ่านขนาดรูปไม่ได้ กรุณาถ่ายใหม่');return;}
     var ratio=Math.min(MAX_W/w,MAX_H/h,1), ow=Math.max(1,Math.round(w*ratio)), oh=Math.max(1,Math.round(h*ratio));
     var cv=document.createElement('canvas');cv.width=ow;cv.height=oh;
     var ctx=cv.getContext('2d',{alpha:false});
     if(!ctx){fail('อุปกรณ์ไม่รองรับการย่อรูป');return;}
     ctx.fillStyle='#fff';ctx.fillRect(0,0,ow,oh);
-    try{ctx.drawImage(source,0,0,ow,oh);}catch(e){try{if(source&&source.close)source.close();}catch(ee){} fail('ประมวลผลรูปไม่สำเร็จ');return;}
+    try{ctx.drawImage(source,0,0,ow,oh);}catch(e){try{if(source&&source.close)source.close();}catch(ee){} if(onDecodeFail)onDecodeFail();else fail('ประมวลผลรูปไม่สำเร็จ');return;}
     try{if(source&&typeof source.close==='function')source.close();}catch(e){}
     encodeCanvas(cv,ow,oh,IMG_Q);
   }
@@ -2530,7 +2530,7 @@ function compressImage(file){return new Promise(function(resolve,reject){
       stage++;
       if(stage===1 && window.createImageBitmap){
         try{
-          createImageBitmap(blob).then(function(bm){drawSource(bm,bm.width,bm.height);}).catch(next);
+          createImageBitmap(blob).then(function(bm){drawSource(bm,bm.width,bm.height,next);}).catch(next);
         }catch(e){next();}
       }else if(stage<=2){
         var fr=new FileReader(),finished=false;
@@ -2541,7 +2541,7 @@ function compressImage(file){return new Promise(function(resolve,reject){
           if(!data){finished=true;next();return;}
           var img=new Image();
           var timer=setTimeout(function(){if(!finished){finished=true;next();}},12000);
-          img.onload=function(){if(finished)return;finished=true;clearTimeout(timer);drawSource(img,img.naturalWidth||img.width,img.naturalHeight||img.height);};
+          img.onload=function(){if(finished)return;finished=true;clearTimeout(timer);drawSource(img,img.naturalWidth||img.width,img.naturalHeight||img.height,next);};
           img.onerror=function(){if(finished)return;finished=true;clearTimeout(timer);next();};
           img.src=data;
         };
@@ -2552,7 +2552,7 @@ function compressImage(file){return new Promise(function(resolve,reject){
         if(!url){next();return;}
         var img2=new Image(),finished2=false;
         var timer2=setTimeout(function(){if(!finished2){finished2=true;try{URL.revokeObjectURL(url);}catch(e){}next();}},12000);
-        img2.onload=function(){if(finished2)return;finished2=true;clearTimeout(timer2);try{URL.revokeObjectURL(url);}catch(e){}drawSource(img2,img2.naturalWidth||img2.width,img2.naturalHeight||img2.height);};
+        img2.onload=function(){if(finished2)return;finished2=true;clearTimeout(timer2);try{URL.revokeObjectURL(url);}catch(e){}drawSource(img2,img2.naturalWidth||img2.width,img2.naturalHeight||img2.height,next);};
         img2.onerror=function(){if(finished2)return;finished2=true;clearTimeout(timer2);try{URL.revokeObjectURL(url);}catch(e){}next();};
         img2.src=url;
       }else{
@@ -2611,27 +2611,35 @@ function compressImage(file){return new Promise(function(resolve,reject){
   // รูปทั่วไปอ่านผ่าน 3 วิธีเพื่อรองรับ Android/iOS หลายรุ่น
   // ถ้า browser เปิดภาพเพื่อย่อไม่ได้ ให้ส่งไฟล์ต้นฉบับแทน (เฉพาะ JPEG/PNG/WebP)
   function rawFileFallback(){
-    var mime=String(file.type||'').toLowerCase();
-    var name=String(file.name||'').toLowerCase();
-    // Android บางรุ่นคืน file.type ว่าง แม้ไฟล์จากกล้องเป็น JPEG จริง
-    if(!mime){
-      if(/\.png$/.test(name)) mime='image/png';
-      else if(/\.webp$/.test(name)) mime='image/webp';
-      else if(/\.(jpe?g|jfif)$/.test(name) || !name) mime='image/jpeg';
-    }
-    if(!/^image\/(jpeg|jpg|png|webp)$/.test(mime)){fail('เปิดรูปไม่ได้ กรุณาถ่ายภาพใหม่อีกครั้ง');return;}
+    // บาง Android ส่ง MIME ว่าง / image/pjpeg / application/octet-stream
+    // ตรวจชนิดจากลายเซ็นของข้อมูลจริงแทนการเดาจากนามสกุล
     var frRaw=new FileReader();
     frRaw.onerror=function(){fail('เปิดรูปไม่ได้ กรุณาถ่ายภาพใหม่อีกครั้ง');};
     frRaw.onload=function(){
       var du=String(frRaw.result||'');
       var comma=du.indexOf(',');
       if(comma<0 || du.length<100){fail('เปิดรูปไม่ได้ กรุณาถ่ายภาพใหม่อีกครั้ง');return;}
-      done({base64:du.substring(comma+1),mime:mime==='image/jpg'?'image/jpeg':mime,widthOut:0,heightOut:0,sizeKB:Math.round(file.size/1024),quality:1,dataURL:du,rawFallback:true});
+      var b64=du.substring(comma+1), header='', mime='';
+      try{header=atob(b64.substring(0,24));}catch(e){fail('ข้อมูลภาพไม่ถูกต้อง กรุณาถ่ายใหม่');return;}
+      if(header.charCodeAt(0)===255 && header.charCodeAt(1)===216 && header.charCodeAt(2)===255) mime='image/jpeg';
+      else if(header.charCodeAt(0)===137 && header.substring(1,4)==='PNG' && header.charCodeAt(4)===13 && header.charCodeAt(5)===10 && header.charCodeAt(6)===26 && header.charCodeAt(7)===10) mime='image/png';
+      else if(header.substring(0,4)==='RIFF' && header.substring(8,12)==='WEBP') mime='image/webp';
+      if(!mime){fail('เปิดรูปไม่ได้ กรุณาถ่ายภาพใหม่อีกครั้ง');return;}
+      done({base64:b64,mime:mime,widthOut:0,heightOut:0,sizeKB:Math.round(file.size/1024),quality:1,dataURL:'data:'+mime+';base64,'+b64,rawFallback:true});
     };
     try{frRaw.readAsDataURL(file);}catch(e){fail('เปิดรูปไม่ได้ กรุณาถ่ายภาพใหม่อีกครั้ง');}
   }
+  function useDecodedPreviewOrRaw(){
+    // ใช้เฉพาะรูป preview ของไฟล์เดียวกันที่ผ่าน validatePhoto มาแล้ว
+    // ป้องกันผล async เก่าหรือ preview รูปอื่นถูกนำไปบันทึก
+    var img=readyPreview&&readyPreview.img, src=readyPreview&&readyPreview.src;
+    if(img && src && img.src===src && img.complete && img.naturalWidth>0 && img.naturalHeight>0){
+      try{drawSource(img,img.naturalWidth,img.naturalHeight,rawFileFallback);return;}catch(e){}
+    }
+    rawFileFallback();
+  }
   setTimeout(function(){
-    decodeNormal(file,rawFileFallback);
+    decodeNormal(file,useDecodedPreviewOrRaw);
   },120);
 });}
 function readExifDate(file){return new Promise(function(resolve){if(!file||file.type!=='image/jpeg')return resolve({hasExif:false,shootTime:null});var reader=new FileReader();reader.onload=function(e){try{var buf=e.target.result,view=new DataView(buf);if(view.getUint16(0)!==0xFFD8)return resolve({hasExif:false,shootTime:null});var offset=2,len=buf.byteLength;while(offset<len-2){var marker=view.getUint16(offset);if(marker===0xFFE1){var segLen=view.getUint16(offset+2),hdr='';for(var i=0;i<4;i++)hdr+=String.fromCharCode(view.getUint8(offset+4+i));if(hdr!=='Exif'){offset+=2+segLen;continue;}var tOff=offset+10,little=view.getUint16(tOff)===0x4949,iOff=tOff+view.getUint32(tOff+4,little),nE=view.getUint16(iOff,little),exifOff=null;for(var j=0;j<nE;j++){var eO=iOff+2+j*12;if(eO+12>len)break;if(view.getUint16(eO,little)===0x8769)exifOff=tOff+view.getUint32(eO+8,little);}if(exifOff){try{var en=view.getUint16(exifOff,little);for(var j2=0;j2<en;j2++){var eO2=exifOff+2+j2*12;if(eO2+12>len)break;if(view.getUint16(eO2,little)===0x9003){var dvO=view.getUint32(eO2+8,little),ds='';for(var k=0;k<19;k++)ds+=String.fromCharCode(view.getUint8(tOff+dvO+k));var pts=ds.split(' ');if(pts.length===2){var dp=pts[0].split(':'),tp=pts[1].split(':');var dt=new Date(parseInt(dp[0]),parseInt(dp[1])-1,parseInt(dp[2]),parseInt(tp[0]),parseInt(tp[1]),parseInt(tp[2]));return resolve({hasExif:true,shootTime:dt.getTime()});}return resolve({hasExif:true,shootTime:null});}}}catch(ee){}}return resolve({hasExif:true,shootTime:null});}if((marker&0xFF00)!==0xFF00)break;offset+=2+view.getUint16(offset+2);}resolve({hasExif:false,shootTime:null});}catch(err){resolve({hasExif:false,shootTime:null});}};reader.onerror=function(){resolve({hasExif:false,shootTime:null});};var slice=file.slice?file.slice(0,131072):file;reader.readAsArrayBuffer(slice);});}
@@ -2729,7 +2737,7 @@ imageInput.addEventListener('change',function(){
     if(exif.hasExif&&exif.shootTime){photoCapturedTs=exif.shootTime;photoCapturedSource='exif';}
     else{photoCapturedTs=file.lastModified;photoCapturedSource='lastModified';}
     compressProgress.classList.add('show');setCompProg(10,'เริ่ม...');
-    return compressImage(file).then(function(res){
+    return compressImage(file,{img:previewImg,src:photoPreviewObjectUrl}).then(function(res){
       if(generation!==photoSelectionGeneration)return;
       setCompProg(100,'เสร็จ ✓');
       imageBase64=res.base64;imageMime=res.mime;compSizeKB=res.sizeKB;imageValid=true;
