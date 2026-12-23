@@ -1133,6 +1133,11 @@ body.mode-out .btn-report-scan-fail{border-color:#f2b38b;background:#fff4ed;colo
 body.bal-ui #submitBtn.gps-pending{opacity:.82!important;filter:saturate(.9)!important;}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
+<style id="gps-stability-state-v79">
+html body.bal-ui.ink-copper.studio-v1 #gpsBar.signal-good{--status:#237655!important;--status-bg:#e7f1e9!important;--status-border:#d3e8db!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsBar.signal-weak{--status:#99610f!important;--status-bg:#fff1d5!important;--status-border:#f0d5a0!important}
+html body.bal-ui.ink-copper.studio-v1 #gpsBar.signal-none,html body.bal-ui.ink-copper.studio-v1 #gpsBar.fail,html body.bal-ui.ink-copper.studio-v1 #gpsBar.mock{--status:#a73d40!important;--status-bg:#f8e9e7!important;--status-border:#eed4d0!important}
+</style>
 </head>
 <body class="ink-copper studio-v1">
 <script id="ink-theme-bootstrap-v2">document.body.classList.add('ink-copper');</script>
@@ -1857,6 +1862,9 @@ var photoCapturedTs=null,photoCapturedSource=null;
 var watchId=null,warmupTimer=null,warmupStart=null;
 var gpsGeneration=0,gpsDeadline=null,gpsRestartTimer=null,gpsAttempt=0;
 var gpsReasonCode='GPS_SEARCHING',gpsLastStart=0,gpsPermissionBlocked=false;
+// GPS stability: a recovering watcher never authorizes an old fix.
+var gpsNeedsNewFix_=true,gpsRecoveryAfterTs_=0,gpsAcceptedSeq_=0;
+var gpsRequestPending_=false,gpsLastRequest_=0;
 var gpsSubmitRetryBusyV70=false;
 var allRecords=[],filteredRecs=[],currentPage=1,historyLoaded=false,activeTab='checkin';
 var NS={names:[],loaded:false,isOpen:false,addOpen:false,confirmIdx:-1,query:'',firstName:'',lastName:''};
@@ -2314,7 +2322,7 @@ function freshGpsFix_(){return validGpsSample_(lastPosition)&&currentLat!==null&
 function gpsDistNow_(){var t=getWorkTarget();return freshGpsFix_()?calcDist(currentLat,currentLng,t.lat,t.lng):NaN;}
 function gpsCanSave_(){
   var d=gpsDistNow_();
-  return gpsOk&&!isMockDetected&&!gpsPermissionBlocked&&freshGpsFix_()&&currentAcc<=ACC_MAX&&isFinite(d)&&d<=getWorkTarget().maxDist;
+  return !document.hidden&&gpsOk&&!gpsNeedsNewFix_&&!isMockDetected&&!gpsPermissionBlocked&&freshGpsFix_()&&currentAcc<=ACC_MAX&&isFinite(d)&&d<=getWorkTarget().maxDist;
 }
 function gpsRetryButton_(show,permission){
   btnRetryGps.classList.toggle('show',!!show);
@@ -2322,7 +2330,12 @@ function gpsRetryButton_(show,permission){
   btnRetryGps.onclick=permission?showGpsPermissionHelp:function(){startGps();};
 }
 function evaluateGpsFix_(){
-  if(!freshGpsFix_()){clearGpsFix_();setGpsUI('checking','กำลังรับ GPS','รอพิกัดปัจจุบัน','GPS_SEARCHING');return;}
+  if(gpsNeedsNewFix_){
+    if(!freshGpsFix_())clearGpsFix_();
+    setGpsUI('warming','กำลังรับพิกัดใหม่','รอผล GPS ใหม่ก่อนบันทึก','GPS_REFRESHING');
+    gpsRetryButton_(true,false);return;
+  }
+  if(!freshGpsFix_()){clearGpsFix_();gpsNeedsNewFix_=true;setGpsUI('checking','กำลังรับ GPS','รอพิกัดปัจจุบัน','GPS_SEARCHING');return;}
   var mk=detectMock(lastPosition),target=getWorkTarget(),dist=gpsDistNow_();
   var detail='ห่าง '+dist.toFixed(1)+' / '+target.maxDist+' ม. · ±'+Math.round(currentAcc)+' ม.';
   isMockDetected=mk.isMock;
@@ -2366,43 +2379,83 @@ function getGpsAuditSamplesV77_(){
 function onGpsSuccess(pos){
   if(document.hidden||gpsPermissionBlocked)return;
   if(!validGpsSample_(pos)){
-    if(!freshGpsFix_()){clearGpsFix_();setGpsUI('warming','กำลังรับพิกัดใหม่','ข้อมูล GPS ยังไม่สมบูรณ์','GPS_INVALID');gpsRetryButton_(true,false);}
+    // A bad or late callback must not erase a newer, valid observation.
+    if(!freshGpsFix_()){
+      clearGpsFix_();gpsNeedsNewFix_=true;
+      setGpsUI('warming','พิกัด GPS ยังไม่สมบูรณ์','กำลังรับพิกัดใหม่','GPS_INVALID');
+      gpsRetryButton_(true,false);scheduleGpsRefresh_(1500);
+    }
     return;
   }
-  // callback จากคนละ request อาจย้อนลำดับ — ไม่เอาพิกัดเก่าทับพิกัดล่าสุด
-  if(lastPosition&&Number(pos.timestamp)<Number(lastPosition.timestamp))return;
+  var ts=Number(pos.timestamp);
+  // Reject out-of-order callbacks, including a duplicate fix during recovery.
+  if((lastPosition&&ts<Number(lastPosition.timestamp))||(gpsNeedsNewFix_&&ts<=gpsRecoveryAfterTs_))return;
   var c=pos.coords;
-  lastPosition=pos;currentGpsTs=Number(pos.timestamp);
+  lastPosition=pos;currentGpsTs=ts;gpsNeedsNewFix_=false;gpsRecoveryAfterTs_=0;gpsAcceptedSeq_++;
   recordGpsAuditSampleV77_(pos);
   currentLat=c.latitude;currentLng=c.longitude;currentAcc=c.accuracy;
   currentAlt=c.altitude==null?null:c.altitude;currentSpeed=c.speed==null?null:c.speed;currentHeading=c.heading==null?null:c.heading;
   clearTimeout(gpsRestartTimer);gpsRestartTimer=null;gpsAttempt=0;
   evaluateGpsFix_();
 }
+function scheduleGpsRefresh_(delay){
+  if(gpsRestartTimer||gpsPermissionBlocked||document.hidden||gpsAttempt>=3)return;
+  var generation=gpsGeneration;
+  gpsRestartTimer=setTimeout(function(){
+    gpsRestartTimer=null;
+    if(generation===gpsGeneration&&!document.hidden&&!gpsPermissionBlocked&&!gpsCanSave_())requestGpsRefresh_();
+  },delay);
+}
+function requestGpsRefresh_(useCoarse){
+  if(document.hidden||gpsPermissionBlocked||!navigator.geolocation||gpsRequestPending_||Date.now()-gpsLastRequest_<4000)return;
+  var generation=gpsGeneration,sequence=gpsAcceptedSeq_;
+  gpsRequestPending_=true;gpsLastRequest_=Date.now();
+  function active(){return generation===gpsGeneration&&!document.hidden&&!gpsPermissionBlocked;}
+  try{
+    navigator.geolocation.getCurrentPosition(function(pos){
+      if(!active())return;
+      gpsRequestPending_=false;onGpsSuccess(pos);
+    },function(err){
+      if(!active())return;
+      gpsRequestPending_=false;
+      // Ignore a failed auxiliary request if the watcher has already obtained a valid fix.
+      if(err&&Number(err.code)===1){onGpsError(err);return;}
+      if(sequence!==gpsAcceptedSeq_||gpsCanSave_())return;
+      onGpsError(err);
+    },{enableHighAccuracy:useCoarse!==true,maximumAge:0,timeout:12000});
+  }catch(e){
+    if(active()){gpsRequestPending_=false;if(!gpsCanSave_())onGpsError({code:2});}
+  }
+}
 function onGpsError(err){
   var code=err&&Number(err.code);
-  clearGpsFix_();isMockDetected=false;hideMockWarn();
   if(code===1){
-    gpsPermissionBlocked=true;stopGpsWatch_();
+    gpsPermissionBlocked=true;stopGpsWatch_();clearGpsFix_();gpsNeedsNewFix_=true;isMockDetected=false;hideMockWarn();
     setGpsUI('fail','ยังไม่ได้อนุญาต GPS','เปิดสิทธิ์ตำแหน่งของเบราว์เซอร์','GPS_PERMISSION_DENIED');
     gpsRetryButton_(true,true);auditIfIdentified_('GPS_PERMISSION_DENIED','เบราว์เซอร์ไม่อนุญาตให้ใช้ตำแหน่ง');return;
   }
+  // Do not mark a transient timeout as an outside-area fix or use an old point to save.
+  // Retain only its timestamp as a recovery barrier; keep the watcher alive.
+  if(lastPosition)gpsRecoveryAfterTs_=Math.max(gpsRecoveryAfterTs_,Number(lastPosition.timestamp)||0);
+  gpsNeedsNewFix_=true;
+  if(!freshGpsFix_())clearGpsFix_();
+  if(isMockDetected){setGpsUI('mock','ตรวจพบตำแหน่งผิดปกติ','ต้องรับพิกัดใหม่ก่อนบันทึก','MOCK_LOCATION');gpsRetryButton_(true,false);return;}
   var key=code===3?'GPS_TIMEOUT':'GPS_POSITION_UNAVAILABLE';
-  if(gpsAttempt<2){
-    setGpsUI('warming','กำลังรับ GPS ใหม่',code===3?'หมดเวลารับตำแหน่ง · กำลังลองใหม่':'ไม่พบพิกัด · กำลังลองใหม่',key);
-    gpsRetryButton_(true,false);
-    if(!gpsRestartTimer)gpsRestartTimer=setTimeout(function(){gpsRestartTimer=null;if(!document.hidden&&!gpsPermissionBlocked&&!gpsCanSave_())startGps(true);},2500);
+  gpsAttempt++;
+  if(gpsAttempt<3){
+    setGpsUI('warming',code===3?'GPS รับตำแหน่งไม่ทัน':'ยังไม่พบพิกัด GPS','กำลังลองรับพิกัดใหม่',key);
+    scheduleGpsRefresh_(4000);
   }else{
-    setGpsUI('fail','ยังรับ GPS ไม่ได้',code===3?'รับพิกัดหมดเวลา':'ไม่พบตำแหน่ง กรุณาลองใหม่',key);
-    gpsRetryButton_(true,false);
+    setGpsUI('fail',code===3?'GPS หมดเวลารับตำแหน่ง':'ยังไม่พบพิกัด GPS','เปิดตำแหน่งและลองรับ GPS ใหม่',key);
+    if(gpsAttempt===3)auditIfIdentified_(key,gpsMsg.textContent,gpsDist.textContent);
   }
-  auditIfIdentified_(key, gpsMsg.textContent,gpsDist.textContent);
+  gpsRetryButton_(true,false);
 }
 function isRunningInLineApp(){return /\bLine\//i.test(navigator.userAgent);}
 function buildChromeIntentUrl(){try{var u=new URL(window.location.href);return 'intent://'+u.host+u.pathname+u.search+'#Intent;scheme=https;package=com.android.chrome;end';}catch(e){return window.location.href;}}
 function showGpsPermissionHelp(){if($('gpsHelpOverlay'))return;var box=document.createElement('div');box.id='gpsHelpOverlay';box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(10,37,64,.85);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';var lineBtnHtml=(isRunningInLineApp()&&isAndroid)?'<a href="'+buildChromeIntentUrl()+'" style="display:block;text-align:center;text-decoration:none;width:100%;padding:15px;border:none;border-radius:14px;background:linear-gradient(135deg,#34a853,#0f9d58);color:#fff;font-family:Prompt,sans-serif;font-weight:700;font-size:15px;margin-bottom:14px;">🌐 เปิดหน้านี้ใน Chrome ทันที (แนะนำสำหรับ LINE)</a><div style="font-size:12.5px;color:#9aa5b1;text-align:center;margin:-6px 0 14px;">ตรวจพบว่าเปิดผ่านแอป LINE — สิทธิ์ตำแหน่งใน LINE อาจถูกบล็อกแยกจาก Chrome กดปุ่มนี้เพื่อเปิดใน Chrome โดยตรง</div>':'';box.innerHTML='<div style="background:#fff;border-radius:22px;max-width:400px;width:100%;padding:22px;font-family:Prompt,sans-serif;max-height:85vh;overflow-y:auto;"><div style="font-size:18px;font-weight:700;color:#0a2540;margin-bottom:6px;">🚫 เบราว์เซอร์บล็อกสิทธิ์ตำแหน่ง</div><div style="font-size:13px;color:#7f8c9a;margin-bottom:16px;">แม้เปิด GPS ในเครื่องแล้ว แต่เว็บนี้ถูกปฏิเสธสิทธิ์ไว้ ต้องอนุญาตใหม่ด้วยตนเอง</div>'+lineBtnHtml+(isIOS?'<div style="background:#f0f9ff;border-radius:14px;padding:12px;margin-bottom:12px;font-size:13px;line-height:1.7;"><b>iPhone / iPad</b><br>ตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่งที่ตั้ง → Safari Websites หรือ LINE → อนุญาตขณะใช้แอป และเปิดตำแหน่งที่ตั้งจริง (Precise Location) หากใช้ LINE ให้ลองเปิดลิงก์ใน Safari</div>':'')+'<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:14px;margin-bottom:12px;"><div style="font-weight:700;color:#0369a1;font-size:14px;margin-bottom:8px;">วิธีที่ 1 — ผ่าน Chrome (ง่ายสุด)</div><div style="font-size:13.5px;color:#334155;line-height:1.8;">1. กดไอคอน 🔒 หรือ ⓘ ข้าง URL ด้านบนสุดของหน้านี้<br>2. แตะ "สิทธิ์" หรือ "Permissions"<br>3. เปลี่ยน "ตำแหน่ง" (Location) เป็น <b>อนุญาต</b><br>4. กลับมาที่แท็บนี้ — ระบบจะตรวจ GPS ใหม่ให้อัตโนมัติ</div></div><div style="background:#fffaf3;border:1px solid #fed7aa;border-radius:14px;padding:14px;margin-bottom:16px;"><div style="font-weight:700;color:#c2410c;font-size:14px;margin-bottom:8px;">วิธีที่ 2 — ผ่านตั้งค่า Android</div><div style="font-size:13.5px;color:#334155;line-height:1.8;">1. ตั้งค่า → แอป → Chrome → สิทธิ์ → ตำแหน่ง<br>2. เลือก <b>"อนุญาตเฉพาะขณะใช้งานแอป"</b><br>3. ถ้ามีตัวเลือก "ลบสิทธิ์หากไม่ได้ใช้แอป" ให้<b>ปิด</b>ตัวนี้ไว้<br>&nbsp;&nbsp;&nbsp;(มือถือบางรุ่นจะถอนสิทธิ์คืนเองถ้าไม่ได้เปิดแอปนานๆ)</div></div><button id="gpsHelpCloseBtn" style="width:100%;padding:14px;border:none;border-radius:14px;background:linear-gradient(135deg,#00b4d8,#0077b6);color:#fff;font-family:Prompt,sans-serif;font-weight:700;font-size:15px;">เข้าใจแล้ว ปิดหน้าต่างนี้</button></div>';document.body.appendChild(box);document.getElementById('gpsHelpCloseBtn').onclick=function(){box.remove();};box.addEventListener('click',function(e){if(e.target===box)box.remove();});}
 function stopGpsWatch_(){
-  gpsGeneration++;
+  gpsGeneration++;gpsRequestPending_=false;gpsLastRequest_=0;
   if(watchId!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(watchId);}catch(e){}}
   watchId=null;
   clearTimeout(warmupTimer);clearTimeout(gpsDeadline);clearTimeout(gpsRestartTimer);
@@ -2410,7 +2463,8 @@ function stopGpsWatch_(){
 }
 function startGps(automatic){
   stopGpsWatch_();clearGpsFix_();isMockDetected=false;hideMockWarn();
-  gpsPermissionBlocked=false;gpsAttempt=automatic===true?gpsAttempt+1:0;
+  gpsNeedsNewFix_=true;gpsRecoveryAfterTs_=0;
+  gpsPermissionBlocked=false;gpsAttempt=0;
   gpsLastStart=warmupStart=Date.now();
   if(document.hidden)return;
   if(window.isSecureContext===false||!navigator.geolocation){
@@ -2422,41 +2476,56 @@ function startGps(automatic){
   function active(){return generation===gpsGeneration&&!document.hidden&&!gpsPermissionBlocked;}
   try{
     watchId=navigator.geolocation.watchPosition(function(pos){if(active())onGpsSuccess(pos);},function(err){if(active())onGpsError(err);},{enableHighAccuracy:true,maximumAge:0,timeout:18000});
-    // เปิดช่องทางรับตำแหน่งแบบทั่วไปเฉพาะเมื่อ high accuracy ยังไม่พร้อม
-    // ทุก sample ผ่านเกณฑ์ความสด ความแม่นยำ และ geofence เดียวกัน
+    // Reacquire with the existing high-accuracy watcher, without resetting it.
     warmupTimer=setTimeout(function(){
-      if(!active()||gpsCanSave_()||isMockDetected)return;
-      try{navigator.geolocation.getCurrentPosition(function(pos){if(active()&&!gpsCanSave_())onGpsSuccess(pos);},function(err){if(active()&&err&&err.code===1)onGpsError(err);},{enableHighAccuracy:false,maximumAge:0,timeout:12000});}catch(e){}
+      if(active()&&!gpsCanSave_()&&!isMockDetected)requestGpsRefresh_(!freshGpsFix_());
     },GPS_WARMUP_S*1000);
     gpsDeadline=setTimeout(function(){
       if(!active()||gpsCanSave_()||isMockDetected)return;
-      if(freshGpsFix_()){evaluateGpsFix_();gpsRetryButton_(true,false);}
-      else if(gpsAttempt<2){startGps(true);}
-      else{setGpsUI('fail','ยังรับ GPS ไม่ได้','หมดเวลารับพิกัด · ลองรับใหม่ได้','GPS_TIMEOUT');gpsRetryButton_(true,false);}
+      if(freshGpsFix_()&&!gpsNeedsNewFix_){evaluateGpsFix_();gpsRetryButton_(true,false);}
+      else if(gpsReasonCode==='GPS_SEARCHING'||gpsReasonCode==='GPS_REFRESHING')onGpsError({code:3});
     },GPS_WAIT_MS);
   }catch(e){onGpsError({code:2});}
 }
 function refreshGpsTarget_(){
-  if(document.hidden)return;
-  if(freshGpsFix_()&&!gpsPermissionBlocked)evaluateGpsFix_();
-  else if(!gpsPermissionBlocked)startGps();
+  if(document.hidden||gpsPermissionBlocked)return;
+  if(freshGpsFix_()&&!gpsNeedsNewFix_)evaluateGpsFix_();
+  else if(watchId===null)startGps();
+  else requestGpsRefresh_();
 }
 function resumeGps_(){
   if(document.hidden)return;
-  if(Date.now()-gpsLastStart<800&&watchId!==null)return;
+  // Some mobile browsers do not expose permission change events. Recheck after return from settings.
+  if(gpsPermissionBlocked){if(Date.now()-gpsLastStart>2500)startGps();return;}
+  if(watchId!==null){
+    if(!gpsCanSave_()&&Date.now()-gpsLastStart>=800)requestGpsRefresh_();
+    return;
+  }
   startGps();
 }
 startGps();
 document.addEventListener('visibilitychange',function(){
-  if(document.hidden){gpsAuditSamplesV77_=[];stopGpsWatch_();clearGpsFix_();setGpsUI('checking','กำลังรับ GPS','จะตรวจใหม่เมื่อกลับหน้าเว็บ','GPS_SEARCHING');}
-  else setTimeout(resumeGps_,100);
+  if(document.hidden){
+    gpsAuditSamplesV77_=[];stopGpsWatch_();clearGpsFix_();gpsNeedsNewFix_=true;gpsRecoveryAfterTs_=0;
+    setGpsUI('checking','พักการรับ GPS','จะตรวจใหม่เมื่อกลับหน้าเว็บ','GPS_SEARCHING');
+  }else setTimeout(resumeGps_,100);
 });
 window.addEventListener('pageshow',function(e){if(e.persisted)setTimeout(resumeGps_,100);});
-window.addEventListener('focus',function(){if(!document.hidden&&(gpsPermissionBlocked||!freshGpsFix_()))setTimeout(resumeGps_,100);});
+window.addEventListener('focus',function(){if(!document.hidden&&!gpsCanSave_())setTimeout(resumeGps_,100);});
 setInterval(function(){
-  if(document.hidden||gpsPermissionBlocked||watchId===null)return;
-  if(lastPosition&&!freshGpsFix_())startGps();
-},5000);
+  if(document.hidden||gpsPermissionBlocked||watchId===null||activeTab!=='checkin')return;
+  if(lastPosition&&!freshGpsFix_()){
+    gpsRecoveryAfterTs_=Math.max(gpsRecoveryAfterTs_,Number(lastPosition.timestamp)||0);
+    clearGpsFix_();gpsNeedsNewFix_=true;
+    if(!isMockDetected){
+      setGpsUI('warming','พิกัด GPS หมดอายุ','กำลังรับพิกัดใหม่ก่อนบันทึก','GPS_STALE');
+      gpsRetryButton_(true,false);
+    }
+    if(gpsAttempt<3)requestGpsRefresh_();
+  }else if(freshGpsFix_()&&Date.now()-currentGpsTs>=35000&&gpsAttempt<3&&!isMockDetected){
+    requestGpsRefresh_();
+  }
+},1000);
 if(navigator.permissions&&navigator.permissions.query){
   navigator.permissions.query({name:'geolocation'}).then(function(status){
     status.onchange=function(){
@@ -2907,7 +2976,8 @@ function acquireGpsForSubmitV70_(){
   if(gpsCanSave_())return Promise.resolve(true);
   if(gpsPermissionBlocked){showGpsPermissionHelp();return Promise.resolve(false);}
   // Reuse the active watcher; refresh explicitly only if absent/old or already failed.
-  if(watchId===null||Date.now()-gpsLastStart>GPS_WAIT_MS||gpsReasonCode==='GPS_TIMEOUT'||gpsReasonCode==='GPS_POSITION_UNAVAILABLE')startGps();
+  if(watchId===null)startGps();
+  else {gpsAttempt=0;requestGpsRefresh_();}
   var wanted=currentCheckType;
   return new Promise(function(resolve){
     var deadline=Date.now()+GPS_WAIT_MS, timer=setInterval(function(){
@@ -7441,16 +7511,15 @@ html body.bal-ui.ink-copper #successOverlay.ink-success-closing{animation:inkOve
       var detail=dist.textContent||'',reason=typeof gpsReasonCode==='string'?gpsReasonCode:'';
       var match=detail.match(/ห่าง\s+(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*ม\.\s*·\s*±(\d+(?:\.\d+)?)\s*ม\./);
       var state=gps.classList.contains('signal-good')?'ready':(gps.classList.contains('signal-none')||gps.classList.contains('fail')||gps.classList.contains('mock'))?'error':'search';
-      var label=state==='ready'?'GPS พร้อม':state==='error'?'GPS ไม่พร้อม':'กำลังค้นหา GPS';
-      if(state==='search'&&reason==='GPS_WEAK_ACCURACY')label='GPS ยังไม่แม่นยำ';
-      else if(state==='search'&&reason==='GPS_UNCERTAIN')label='กำลังปรับพิกัด';
-      else if(state==='error'&&reason==='GPS_PERMISSION_DENIED')label='ยังไม่อนุญาต GPS';
-      else if(state==='error'&&reason==='OUTSIDE_ALLOWED_AREA')label='อยู่นอกพื้นที่';
-      else if(state==='error'&&reason==='MOCK_LOCATION')label='ตำแหน่งผิดปกติ';
-      else if(state==='error'&&reason==='GPS_UNSUPPORTED')label='GPS ใช้งานไม่ได้';
-      if(status.textContent!==label)status.textContent=label;
+      var label=state==='ready'?'GPS พร้อม':(msg.textContent||'กำลังรับ GPS');
       var validMetric=!!(match&&Number(match[2])>0);
-      var metaText=validMetric?'รัศมี'+(typeof currentCheckType!=='undefined'&&currentCheckType===TYPE_OUT?'เลิกงาน':'เข้างาน')+' '+match[2]+' ม.':(detail||'');
+      var nearBoundary=state==='ready'&&validMetric&&(typeof currentAcc==='number')&&
+        (Number(match[1])+currentAcc>Number(match[2]));
+      if(nearBoundary)label='GPS ผ่านเกณฑ์';
+      if(status.textContent!==label)status.textContent=label;
+      var metaText=validMetric?
+        ('รัศมี'+(typeof currentCheckType!=='undefined'&&currentCheckType===TYPE_OUT?'เลิกงาน':'เข้างาน')+' '+match[2]+' ม.'+(nearBoundary?' · คลาดเคลื่อนถึงขอบ':''))
+        :(detail||'');
       // A reason such as permission denied or stale location remains visible without invented metrics.
       if(meta.textContent!==metaText)meta.textContent=metaText;
       var valueText=validMetric?match[1]+' ม.':'';
